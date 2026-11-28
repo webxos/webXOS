@@ -19,12 +19,6 @@ MobileAmp is a mobile-friendly Winamp-style audio player interface. It provides 
 3. **Navigate**: Use previous (⏮) and next (⏭) buttons to skip tracks
 4. **Adjust Settings**: Toggle shuffle, repeat, equalizer, and mute as needed
 
-## Interface Elements
-
-- Display shows current bitrate (kbps) and playback time
-- Playlist counter shows number of loaded tracks
-- State message guides users to load files
-
 ## License
 
 MIT Open Source by webXOS (github.com/webxos)
