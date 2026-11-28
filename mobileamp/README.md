@@ -1,4 +1,4 @@
-# MobileAmp v1.0 Beta Test
+# MobileAmp v1.0 Beta Test by webXOS 2026
 
 MobileAmp is a mobile-friendly Winamp-style audio player interface. It provides essential playback controls and features in a compact, touch-optimized design.
 
