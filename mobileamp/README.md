@@ -23,10 +23,8 @@ MobileAmp is a mobile-friendly Winamp-style audio player interface. It provides 
 
 - Display shows current bitrate (kbps) and playback time
 - Playlist counter shows number of loaded tracks
-- Empty state message guides users to load files
+- State message guides users to load files
 
-## Notes
+## License
 
-- Currently shows "0 tracks" when no files are loaded
-- Supports drag-and-drop file loading for convenience
-- Mobile-optimized interface for touch devices
+MIT Open Source by webXOS (github.com/webxos)
