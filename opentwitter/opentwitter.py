@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-OpenTwitter Local Host Dashboard Launcher (v2.8.3)
+OpenTwitter Local Host Dashboard Launcher (v2.9.2)
 ==================================================
 Auto-installs dependencies, detects system, and serves the OpenTwitter PWA.
 Mirrors agentowl.netlify.app/feed structure with production-grade fixes.
@@ -1730,6 +1730,151 @@ verbatim except the nodes below.
     substitution produces 'opentwitter-v2.8.3'; the existing import-time
     icon and @@VERSION@@ token checks run unchanged.
 
+v2.9.0 — endless deep pagination ("more results — as the user scrolls, more
+appear, with relevance/time sorting"). The feed already rendered in scroll-
+driven batches (IntersectionObserver -> loadMore -> 20-card batches); the
+DATA pool, however, was finite — one fan-out per search. This release adds a
+demand-driven deep-pagination pipeline; every v2.8.3 behavior is preserved
+verbatim except the nodes below.
+
+  - ENGINE: scrolling past the end of the result pool (loadMore) now DEMANDS
+    the next page instead of dead-ending. fetchDeeper() re-fans the
+    search-RSS route for the SAME query with since:/until: operators
+    appended (DataIngestion.buildDeepFanJobs) — the cursor-less RSS search
+    endpoint paginates by TIME SLICES: each page walks one window further
+    back, the pipeline dedupes by tweet id. Windows start at 7 days and
+    widen to 31 when a page comes back empty (one widen retry); hard caps:
+    30 pages and 2000 unique tweets per search. The cursor advances to the
+    oldest FETCHED tweet (matched or not — a filter-dense window can never
+    re-fetch itself), explicit /since and /until bounds clamp the walk,
+    localDateKey() keeps the window boundaries on the same local-day
+    semantics as buildQuery's localDayMs bounds.
+  - MERGE: deep pages append without re-sorting the rendered prefix (no
+    scroll jump, no duplicate cards — backward windows are naturally older,
+    so date sorting stays perfectly chronological; relevance/popularity
+    append the new page after the prefix and /sort re-ranks the WHOLE deep
+    pool explicitly). renderedIds tracks every card in the DOM (reset
+    whenever the feed is wiped: fresh search, /sort, /limit, /loadall) so
+    appends dedupe against reality. Each page is matchesFilter-gated,
+    vectorized and archived to search_cache, so /scope cache views grow too.
+  - UX: one status strip at the bottom of the feed (CSS .deep-status)
+    replaces itself in place — 'LOADING OLDER RESULTS · PAGE N · window ·
+    sources', 'PAGE N ADDED M · SCROLL FOR MORE', 'WALKING BACK', 'WIDENING
+    WINDOW', and an honest end marker ('END OF LIVE RESULTS · … · /user
+    @handle fetches profile feeds'). A stale in-flight page is discarded by
+    lastQuery identity check — a slow old page can never pollute a new
+    search's pool.
+  - SCOPE: deep pagination is live-scope only and honors the /live gate;
+    cache/liked pools are finite by definition (documented invariant). The
+    keyword profile-fallback does NOT re-run on deep pages (it would only
+    return the same latest ~20 items); profile RSS cannot paginate, so
+    account history beyond the latest 20 comes from windowed from:(…)
+    search pages where search RSS answers at all.
+  - COMMAND: /deep on|off (persisted like /live and /scope; loadDeepSettings/
+    persistDeepSettings) — OFF stops the feed at the current pool; bare /deep
+    reports state (pages fetched, window size, cursor date). CLI hint and the
+    About modal document the feature.
+  - SORT: unchanged mechanisms, now spanning the growing pool — /sort
+    relevance re-ranks everything (chunked vector fill), /sort date keeps
+    the endless walk chronological, /sort popularity likewise; the /limit
+    render cap stays a HARD cap (reaching it never triggers network
+    traffic); /more now triggers a deep page at pool end too.
+  - GUIDE ADOPTION ("endless/infinite results" architecture, reconciled with
+    the existing batched-render architecture rather than duplicated on top
+    of it — the guide's scrollState maps onto fields that already exist and
+    are e2e-tested: activeResults -> currentResults, loadedCount ->
+    displayedCount, batchSize -> renderResults(batchSize), sentinel ->
+    the static #sentinel sibling of #feed (wiping the feed never removes
+    it), fetchingOlder -> deepInflight, plus renderedIds which the guide
+    does not have and which makes deep appends duplicate-proof):
+    (1) sentinel FILL-LOOP — IntersectionObserver only fires on
+    transitions, so the callback now keeps loadMore()-ing while the
+    sentinel stays inside the 400px preload band (a tiny batch + tall
+    viewport could otherwise stall mid-scroll); every pass renders cards,
+    starts an async deep page or stops at a cap, bounded at 50.
+    (2) STATUS COUNTER — the status bar now carries FOUND n TWEETS ·
+    <failure suffixes preserved> · SHOWING x/y while a batch is smaller
+    than the pool, and the total follows deep-page growth (statusTotal /
+    statusSuffix bookkeeping; renders mid-search stay silent).
+    (3) MAX_TOTAL_RESULTS = 50000 — memory-side sanity cap on any pool
+    handed to rendering (cache-scope archives can grow unboundedly;
+    deep pages keep the tighter DEEP_POOL_CAP = 2000). MAX_RENDER_BATCH
+    stays as the /loadall single-pass cap — chunked rendering makes it
+    safe, not obsolete.
+    (4) SORT PREFERENCE PERSISTED (guide step 9) — /sort now writes
+    settings['sort'] (loadSortSettings/persistSortSettings, validated
+    against the five modes; invalid values fall back to 'relevance'),
+    so the ordering survives reloads like /live, /scope and /deep and
+    governs deep-page tail re-sorts too.
+  - VERSION: HTML_VERSION = 2.9.0; the SW template substitution produces
+    'opentwitter-v2.9.0'; the import-time icon and @@VERSION@@ token checks
+    run unchanged.
+
+v2.9.1 — sixth-review remediation (the v2.8.3/v2.9.0 fix graphs preserved
+verbatim; four low-severity items from the external re-review):
+  - R6#1 (info-disclosure): non-asset GET/HEAD requests now hard-404. The
+    old fall-through to SimpleHTTPRequestHandler(directory=BASE_DIR) served
+    ANY file sitting next to opentwitter.py on 127.0.0.1 — the launcher
+    itself, editor backups, directory listings — with cross-origin reads
+    blocked only by the implicit absence of CORS headers. The embedded
+    assets and the two /api/* endpoints are now the ENTIRE request surface;
+    nothing is ever served from the filesystem.
+  - R6#2 (boot): ThreadingHTTPServer (and TextIOWrapper.reconfigure) are
+    3.7+, so on Python 3.6 the http.server import used to die with a raw
+    ImportError traceback before check_python_version() could run. A
+    sys.version_info guard now sits before the import (one clean FATAL
+    line, exit 1), and the in-main() check tests (3, 7) instead of
+    major < 3.
+  - R6#3 (relay): _relay_validate_target enforces the RFC 1035 DNS length
+    bounds — a ~2000-character host used to pass the shape regex and fail
+    only later at getaddrinfo as a generic 502; it is now a clean 400
+    before any resolver work (whole name <= 253, every label <= 63).
+  - R6#4 (cosmetic): the do_GET/do_HEAD dispatch guard widened from
+    (BrokenPipeError, ConnectionResetError) to OSError — the remaining
+    transport-level failures (timed-out sends, ECONNABORTED, ...) used to
+    print a full socketserver traceback per request. Deliberately NOT
+    except Exception: real bugs keep their tracebacks.
+  - VERSION: HTML_VERSION = 2.9.1; the SW template substitution produces
+    'opentwitter-v2.9.1'; the import-time icon and @@VERSION@@ token checks
+    run unchanged.
+
+v2.9.2 — seventh-review remediation (R6#1–R6#4 shipped verbatim; the file
+was re-shipped COMPLETE after an external reviewer received a truncated
+copy: every v2.9.1 element was verified present in source before re-ship —
+r-prefixed SERVICE_WORKER_CODE_TEMPLATE / OPENTWITTER_HTML literals,
+@@VERSION@@ + icon fail-fasts deferred to main() after argparse, hard-404
+non-asset dispatch, the full SSRF relay chain (https-only, strict shape +
+RFC 1035 length bounds, public-only DNS, pinned connections, manual
+redirect re-validation), surrogatepass cache identity, leading-whitespace-
+tolerant csvSafe, the exact finalizeAllFailed guard, CSP meta immediately
+after <meta charset>, the icon validation net + two-deep emergency
+fallback, the '/_/feed/opentwitter' SW precache entry, ThreadingHTTPServer
++ daemon=True, HTTPError-as-ready readiness probe, and the export
+BOM/CRLF/>5000-warning/dedupe guards — all re-proven by the gate suite).
+Three deep-pagination fixes from the seventh review:
+  - R7#1 (ordering): the /sort handler now updates lastEffectiveSort right
+    after currentSort, so a deep page fetched after an explicit /sort
+    tail-re-sorts under the ordering the pool was actually re-rendered in —
+    appended older items can no longer land out of order under
+    date/newest/oldest ("strictly chronological endless reading" holds
+    after any explicit /sort).
+  - R7#2 (robustness): fetchDeeper()'s local `window` is renamed
+    deepWindow — it shadowed the global window object (harmless today, a
+    TypeError trap for any future edit touching window.* inside the
+    method); buildDeepFanJobs()'s `window` PARAMETER is renamed the same
+    way, so no identifier in the deep-pagination path shadows the global.
+    Zero behavior change.
+  - R7#3 (edge): appendDeepResults gates the status-counter update on
+    statusTotal instead of statusSuffix, and the constructor initializes
+    statusSuffix = '' — a pool whose search was interrupted before the
+    final status assembled (or any future caller that sets statusTotal
+    without a suffix) now grows its FOUND n · SHOWING x/y counter with the
+    suffix segment simply omitted, and statusTotal never goes stale for
+    later batches.
+  - VERSION: HTML_VERSION = 2.9.2; the SW template substitution produces
+    'opentwitter-v2.9.2'; the import-time icon and @@VERSION@@ token checks
+    run unchanged.
+
 Usage:
     python opentwitter.py [--port 8080] [--open] [--no-open]
 """
@@ -1754,6 +1899,17 @@ import urllib.request
 from urllib.error import HTTPError
 import struct
 import zlib
+# v2.9.1 (review R6#2): ThreadingHTTPServer is 3.7+ — on Python 3.6 the
+# http.server import used to die with a raw ImportError traceback before
+# check_python_version() could ever run. The floor is therefore enforced
+# HERE, before the import that would fail: one clean FATAL line and exit.
+# The message stays ASCII-only because this runs before the reconfigure()
+# hardening below (a cp1252 console cannot take status glyphs yet).
+if sys.version_info < (3, 7):
+    print("FATAL: OpenTwitter requires Python 3.7 or newer "
+          f"(detected {sys.version_info.major}.{sys.version_info.minor}). "
+          "Re-run with a newer Python interpreter.")
+    sys.exit(1)
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs, urljoin, unquote
 
@@ -1784,18 +1940,26 @@ except (ValueError, OSError):  # incl. io.UnsupportedOperation
 # Configuration
 DEFAULT_PORT = 8080
 APP_NAME = "OpenTwitter"
-HTML_VERSION = "2.8.3"  # Incremented to bust caches
+HTML_VERSION = "2.9.2"  # Incremented to bust caches
 MAX_PORT_ATTEMPTS = 50          # Bounded port-conflict retry (was an unbounded while-loop)
-BROWSER_STARTUP_TIMEOUT = 10.0  # Seconds to wait for the server before opening the browser (E04)
+# M5-v292 (v2.9.2 audit, L4: tag renamed — plain "M5" collides with the
+# v2.7.6 changelog's M5 node): the old "(E04)" tag here was ambiguous — the
+# v2.6.5 changelog uses E04 for the FanOutQueue backoff fix, unrelated to
+# browser startup. The node tags this constant actually belongs to are the
+# readiness-probe fixes carried by wait_for_server() (v2.6.2 audit item 011 /
+# v2.5.5 ISSUE_009), named below instead of the stale tag.
+BROWSER_STARTUP_TIMEOUT = 10.0  # Seconds wait_for_server() polls before the browser opens (v2.6.2 audit item 011 / v2.5.5 ISSUE_009)
 
 # v2.6.1: TRUE SINGLE-FILE MODE — every PWA asset is served FROM MEMORY by
 # the request handler (see OpenTwitterHandler). The launcher does NOT write
 # opentwitter.html / sw.js / manifest / icons next to itself anymore; the
 # script's directory stays pristine no matter where the file is run from.
-# BASE_DIR remains the fallback root for non-core paths (which 404 in
-# practice) and is still resolved against the script's own location — never
-# the process CWD — so running the launcher from an arbitrary directory (e.g.
-# $HOME) cannot expose unrelated local files on 127.0.0.1.
+# BASE_DIR is still resolved against the script's own location — never the
+# process CWD — and stays the handler's directory= configuration (stdlib
+# compatibility), but since v2.9.1 (review R6#1) no request path reaches
+# the filesystem at all: non-asset GET/HEAD requests hard-404, so running
+# the launcher from an arbitrary directory (e.g. $HOME) can never expose
+# unrelated local files on 127.0.0.1.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # v2.5.0: server-side fetch relay configuration (/api/fetch). The relay lets
@@ -2508,6 +2672,17 @@ body {
   gap: 12px;
 }
 
+/* v2.9.0: the deep-pagination strip — the single status line at the bottom
+   of the feed (loading hint / page progress / end-of-results marker). */
+.deep-status {
+  text-align: center;
+  padding: 14px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  border-top: 1px solid var(--border);
+}
+
 .modal-overlay {
   display: none;
   position: fixed;
@@ -2691,7 +2866,7 @@ body {
 <div id="sentinel"></div>
 
 <div id="cli-dock">
-  <div id="cli-hint" class="cli-hint">/search terms · /user @handle · /multi @a @b · /phrase "..." · /any w1 w2 · /none w1,w2 · /tag t1,t2 · /since 2026-01-01 · /until 2026-12-31 · /scope auto|cache|live|liked · /sort relevance|date|popularity · /liked · /seed · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live · /help</div>
+  <div id="cli-hint" class="cli-hint">/search terms · /user @handle · /multi @a @b · /phrase "..." · /any w1 w2 · /none w1,w2 · /tag t1,t2 · /since 2026-01-01 · /until 2026-12-31 · /scope auto|cache|live|liked · /sort relevance|date|popularity · /liked · /seed · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live · /deep on|off · /help</div>
   <input type="text" class="cli-input" id="cli-input" placeholder="search terms — /help for commands" title="Commands: /search · /user · /multi · /phrase · /any · /none · /tag · /since · /until · /scope · /sort · /liked · /seed · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live" autocomplete="off" spellcheck="false">
   <div class="status-bar">
     <span id="status-boot">BOOT · READY</span>
@@ -2725,11 +2900,13 @@ body {
       <li>Live-only by default — no seed corpus, no cache prefill, no cache mixing on success; a total live failure falls back to the cache archive automatically</li>
       <li>Profile-RSS ingestion route (verified working) plus legacy search RSS per bridge</li>
       <li>Centered in-container searching panel with live per-source status and retry</li>
+      <li>Endless deep pagination (v2.9.0): scrolling past the pool fetches older time-window pages automatically — date/relevance/popularity sorting applies to the whole growing pool</li>
       <li>Rate-limited multi-account fan-out</li>
       <li>Client-side exports (JSON, CSV, TSV, MD, HTML, TXT)</li>
       <li>Starter seed corpus for offline testing</li>
     </ul>
-    <p style="margin-bottom: 12px;"><strong>CLI Commands:</strong> /search, /user, /multi, /phrase, /any, /none, /tag, /since, /until, /scope, /sort, /liked, /seed, /more, /loadall, /limit, /expand, /export, /proxy, /bridge, /live, /embed, /stats, /clear, /wipe, /help — or type plain text to run a keyword search</p>
+    <p style="margin-bottom: 12px;"><strong>CLI Commands:</strong> /search, /user, /multi, /phrase, /any, /none, /tag, /since, /until, /scope, /sort, /liked, /seed, /more, /loadall, /limit, /expand, /export, /proxy, /bridge, /live, /deep, /embed, /stats, /clear, /wipe, /help — or type plain text to run a keyword search</p>
+    <p style="margin-bottom: 12px;"><strong>Endless scrolling (v2.9.0):</strong> the feed paginates DEEP by default. Rendering is batched (20 cards per scroll step, IntersectionObserver-driven, with a fill-loop that keeps feeding while the sentinel stays in the preload band); the status bar shows FOUND n TWEETS · SHOWING x/y as batches land, and failure suffixes are preserved in front of the counter. When the rendered count reaches the end of the fetched pool, the app automatically fans out the next OLDER page — the same query re-sent to the search-RSS route with since:/until: operators appended, walking backward in time one window per page (7 days, widening to 31 when a window is empty; hard caps: 30 pages, 2000 unique tweets per search, a 50,000-pool sanity cap, plus the /limit render cap). Every page is deduped by tweet id, filtered locally by the same query terms, vectorized, archived to the cache and appended — the rendered prefix is never re-sorted mid-scroll (no jumps, no duplicate cards; under date/newest/oldest the unrendered tail is re-sorted so appended batches stay strictly chronological); /sort re-ranks the WHOLE pool explicitly and the preference now persists across reloads (date = chronological endless reading; relevance = best matches first per re-rank). Deep pagination is live-scope only and honors the /live gate; /deep on|off toggles it (persisted). Reality check: because profile RSS only serves an account's latest ~20 items, older-than-latest history for /user timelines comes from windowed search RSS — on today's challenge-walled instances those pages may end early; the strip at the bottom of the feed always says exactly what the walk is doing.</p>
     <p style="margin-bottom: 12px;"><strong>Live fetch (v2.6.0):</strong> the app is LIVE-ON and LIVE-ONLY by default. Every search fans out to every configured source IN PARALLEL inside a Web Worker — profile RSS (https://&lt;bridge&gt;/&lt;handle&gt;/rss, verified returning real tweets) for accounts plus the legacy search RSS per bridge — and renders per-source progress in a centered panel in the tweet grid. When served by the Python launcher, everything goes through the launcher relay (/api/fetch — no CORS, SSRF-guarded, 5-minute disk cache); the public CORS proxies stay as per-job fallback. Live responses must be real RSS (bot-check pages are rejected per source). On success, live results are the ONLY results rendered and are archived to the local cache for explicit /scope cache views; on a TOTAL failure the matching cache archive renders automatically (see Known status below). /live off opts out to cache-only, /bridge reset and /proxy &lt;url&gt; manage sources.</p>
     <p style="margin-bottom: 12px;"><strong>Known status (v2.8.3):</strong> public Nitter <em>keyword</em> search (/search/rss) is currently broken industry-wide — every known instance answers bot-check/Anubis challenge pages or 4xx/5xx on that route, so pure keyword live search can return nothing. The only live path that still sometimes works is PROFILE RSS: /user @handle (https://&lt;bridge&gt;/&lt;handle&gt;/rss). Because of this, a search that fails on EVERY source is not a dead end: matching tweets already in the local cache render automatically, the failure panel offers a one-click SWITCH TO CACHE action plus /scope cache · /live off, and keyword-only searches get one soft profile-RSS retry against a small high-signal account set (only tweets that actually contain your terms survive the local filter — nothing is invented). The live gate is never closed by a failure: /live on, /bridge reset and /proxy &lt;url&gt; re-probe it, and every live search re-fans the sources.</p>
     <p style="margin-bottom: 12px;"><strong>Scope note:</strong> liked tweets appear only in the “Liked Store Only” scope — “Live + Cache” and “Cached Store Only” searches never pull records from the liked store.</p>
@@ -2766,6 +2943,27 @@ const MAX_RENDER_BATCH = 2000;
 // ISSUE_009: the default /limit. The status bar only shows LIMIT when it
 // differs from this value (/limit and /stats always report it explicitly).
 const DEFAULT_DOM_LIMIT = 1000;
+
+// ==================== v2.9.0: endless deep pagination ====================
+// The IntersectionObserver already renders the pool in batches; the POOL,
+// however, was finite (one fan-out per search). Deep pagination keeps the
+// feed growing on demand: each scroll past the end of the pool re-fans the
+// search-RSS route with since:/until: operators appended, walking BACKWARD
+// in time one window per page. All knobs are bounded so a pathological
+// source can never spin the pipeline forever:
+const DEEP_WINDOW_DAYS = 7;       // first page looks this many days back
+const DEEP_WINDOW_MAX_DAYS = 31;  // widening cap for empty windows
+const DEEP_MAX_WIDEN = 1;         // widen retries before declaring the end
+const DEEP_MAX_PAGES = 30;        // hard page cap per search
+const DEEP_POOL_CAP = 2000;       // unique-tweet cap per search pool
+
+// v2.9.0 (guide step 7): sanity cap on the TOTAL result pool handed to
+// rendering. Chunked rendering already removed the per-frame freeze risk,
+// but a hostile or runaway source could still hand back an absurd set —
+// anything beyond this bound is sliced off with a console warning. The deep
+// pagination pool has its own tighter cap (DEEP_POOL_CAP); this guards the
+// cache-scope path, where a long-lived local archive could legitimately grow.
+const MAX_TOTAL_RESULTS = 50000;
 
 // v2.6.4 (audit ISSUE_002): a tweet link's pathname cannot legitimately
 // exceed this bound — real /<handle>/status/<id> routes are tens of
@@ -3405,6 +3603,17 @@ function localDayMs(iso, endOfDay) {
   // would otherwise silently turn into a March 2027 / March 2 timestamp).
   if (Number.isNaN(t) || d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return NaN;
   return t;
+}
+
+// v2.9.0: the INVERSE of localDayMs — a local YYYY-MM-DD key from a timestamp,
+// used to build the since:/until: operators for deep-pagination windows. Same
+// local-midnight semantics as localDayMs (explicit local components, never
+// UTC iso-string parsing), so a window boundary lands on the same local day
+// the bounds were computed in.
+function localDateKey(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
 // v2.4.0 (ISSUE_002/006): buildQuery() is the single canonical query
@@ -4543,6 +4752,57 @@ class DataIngestion {
     return jobs;
   }
 
+  buildDeepFanJobs(query, deepWindow) {
+    // v2.9.0: one SEARCH-route job per bridge for a deep-pagination page.
+    // The remote query is the same canonical construction as buildFanJobs
+    // PLUS since:/until: operators bounding the time window — that is how a
+    // cursor-less RSS search endpoint paginates: every page re-queries an
+    // OLDER slice and the pipeline dedupes by tweet id. Dates use
+    // localDateKey() (local components, matching buildQuery's local-midnight
+    // bounds). PROFILE-route jobs are deliberately EXCLUDED here: profile
+    // RSS always serves the same latest ~20 items of an account, so it can
+    // never paginate — re-fanning it on a deep page would only return
+    // duplicates. Account queries therefore paginate via the from:(…)
+    // windowed search form (which also means: on today's challenge-walled
+    // instances, older-than-latest-20 history is only reachable where search
+    // RSS actually answers).
+    // v2.9.2 (review R7#2): the parameter is deepWindow, NOT `window` — the
+    // old name shadowed the global window object for the whole method body,
+    // the same trap fetchDeeper's local had (renamed alongside it).
+    if (!deepWindow || typeof deepWindow !== 'object') return [];
+    if (!Number.isFinite(deepWindow.sinceTs) || !Number.isFinite(deepWindow.untilTs)) return [];
+    const accounts = (Array.isArray(query.accounts) ? query.accounts : [])
+      .map(a => String(a).replace(/^@+/, '').trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 8);
+    const remoteParts = [
+      ...(Array.isArray(query.allWords) ? query.allWords : []),
+      query.exactPhrase ? '"' + query.exactPhrase + '"' : '',
+      (Array.isArray(query.anyWords) && query.anyWords.length > 0)
+        ? '(' + query.anyWords.join(' OR ') + ')' : '',
+      ...(Array.isArray(query.hashtags) ? query.hashtags.map(h => '#' + h) : [])
+    ].filter(Boolean).map(w => String(w));
+    const fromGroup = accounts.length > 0
+      ? '(' + accounts.map(a => 'from:' + a).join(' OR ') + ')' : '';
+    const remoteQuery = [
+      fromGroup,
+      ...remoteParts,
+      'since:' + localDateKey(deepWindow.sinceTs),
+      'until:' + localDateKey(deepWindow.untilTs)
+    ].filter(Boolean).join(' ');
+    if (!remoteQuery) return [];
+    const jobs = [];
+    for (const bridge of this.bridgeInstances) {
+      jobs.push({
+        key: bridge + '|search|' + deepWindow.untilTs,
+        bridge: bridge,
+        kind: 'search',
+        url: 'https://' + bridge + '/search/rss?f=tweets&q=' + encodeURIComponent(remoteQuery)
+      });
+    }
+    return jobs;
+  }
+
   async runFan(jobs, hooks = {}) {
     // Runs the fan and folds every settled source into
     // {tweets, sources, anyOk, allFailed}. Each source is gated by
@@ -5066,6 +5326,34 @@ class OpenTwitter {
     this.displayedCount = 0;
     this.domLimit = DEFAULT_DOM_LIMIT;
     this.currentSort = 'relevance';
+    // v2.9.0: endless deep-pagination state. deepSetting is the persisted
+    // user intent ('on' | 'off', /deep); deepCursorUntil is the OLDEST
+    // timestamp already fetched (the backward walk continues from here);
+    // deepWindowDays widens when a window comes back empty; renderedIds
+    // tracks every card currently in the DOM so deep appends can never
+    // duplicate a card after a merge (reset whenever the feed is wiped —
+    // see renderResults).
+    this.deepSetting = 'on';
+    this.deepPages = 0;
+    this.deepExhausted = false;
+    this.deepInflight = false;
+    this.deepWidened = 0;
+    this.deepWindowDays = DEEP_WINDOW_DAYS;
+    this.deepCursorUntil = null;
+    this.renderedIds = new Set();
+    // v2.9.0 (guide step 6): pagination counter bookkeeping. statusTotal is
+    // the pool size the current status bar refers to and statusSuffix the
+    // search's failure-suffix text (LIVE FAILED etc. — never clobbered by
+    // the SHOWING x/y segment). v2.9.2 (review R7#3): statusSuffix starts
+    // as an EMPTY STRING, not null — an empty suffix simply omits the
+    // segment, and the "no completed search yet" state is carried by
+    // statusTotal = null (the counter gates in renderResults and
+    // appendDeepResults both check it), so a pool whose search was
+    // interrupted before the final status assembled still updates its
+    // counter on later deep pages instead of growing the feed silently.
+    this.statusTotal = null;
+    this.statusSuffix = '';
+    this.deepCardEl = null;
     this.embedEnabled = false;
     this.miniLMModel = null;
     // v2.6.0 LIVE-ONLY: the gate STARTS OPEN — the app is live-on/live-only
@@ -5101,6 +5389,11 @@ class OpenTwitter {
     await this.ingestion.loadProxies();
     await this.loadLiveSettings();
     await this.loadScopeSettings();
+    // v2.9.0: restore the persisted /deep toggle (endless deep pagination).
+    await this.loadDeepSettings();
+    // v2.9.0 (guide step 9): restore the persisted sort preference — /sort
+    // previously reset to 'relevance' on every reload.
+    await this.loadSortSettings();
     // v2.5.0: detect the launcher's server-side fetch relay BEFORE probing —
     // when present, the probe (and every live fetch) uses the transport
     // chain with the relay first.
@@ -5205,6 +5498,51 @@ class OpenTwitter {
       await this.storage.put('settings', { key: 'scope', value: this.defaultScope });
     } catch (err) {
       console.warn('Failed to persist scope setting:', err);
+    }
+  }
+
+  // v2.9.0: the /deep toggle persists exactly like /live and /scope —
+  // previously session-only preferences silently reset on reload.
+  async loadDeepSettings() {
+    try {
+      const record = await this.storage.get('settings', 'deep');
+      if (record && (record.value === 'on' || record.value === 'off')) {
+        this.deepSetting = record.value;
+      }
+    } catch (err) {
+      console.warn('Failed to load deep setting:', err);
+    }
+  }
+
+  async persistDeepSettings() {
+    try {
+      await this.storage.put('settings', { key: 'deep', value: this.deepSetting });
+    } catch (err) {
+      console.warn('Failed to persist deep setting:', err);
+    }
+  }
+
+  // v2.9.0 (guide step 9): the sort preference persists exactly like /live,
+  // /scope and /deep — every executeSearch reads query.sort || this.currentSort,
+  // so the restored value becomes the default ordering for searches, deep
+  // pages and their appended tails alike. Invalid persisted values fall
+  // through to the 'relevance' default instead of poisoning sortResults.
+  async loadSortSettings() {
+    try {
+      const record = await this.storage.get('settings', 'sort');
+      if (record && ['relevance', 'date', 'newest', 'oldest', 'popularity'].includes(record.value)) {
+        this.currentSort = record.value;
+      }
+    } catch (err) {
+      console.warn('Failed to load sort setting:', err);
+    }
+  }
+
+  async persistSortSettings() {
+    try {
+      await this.storage.put('settings', { key: 'sort', value: this.currentSort });
+    } catch (err) {
+      console.warn('Failed to persist sort setting:', err);
     }
   }
 
@@ -5471,11 +5809,23 @@ class OpenTwitter {
   setupIntersectionObserver() {
     const sentinel = document.getElementById('sentinel');
     const observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) {
+      if (!entries[0].isIntersecting) return;
+      // v2.9.0 (guide step 2, rearm concern): IntersectionObserver only
+      // fires on transitions, so a tiny batch plus a tall viewport could
+      // otherwise leave the sentinel visible with nothing scheduled. Keep
+      // filling while the sentinel stays inside the preload band; every
+      // pass either renders cards, starts an async deep page (deepInflight
+      // breaks the loop) or stops at a cap. Bounded for safety.
+      for (let guard = 0; guard < 50; guard++) {
         this.loadMore();
+        if (this.deepInflight || this.deepExhausted) break;
+        if (this.displayedCount >= this.domLimit) break;          // hard cap: no work left
+        if (this.displayedCount >= this.currentResults.length) break;  // pool drained, nothing to start
+        const rect = sentinel.getBoundingClientRect();
+        if (rect.top > (window.innerHeight || 800) + 400) break;  // pushed out of the band
       }
     }, { rootMargin: '400px' });
-    
+
     observer.observe(sentinel);
   }
 
@@ -5737,6 +6087,15 @@ class OpenTwitter {
       }
     }
 
+    // v2.9.0 (guide step 7): pool sanity cap — a hostile or runaway source
+    // (or a huge local archive) can never hand rendering an unbounded set.
+    // Chunked rendering removed the per-frame freeze risk; this bound is the
+    // memory-side backstop. Deep pagination keeps its own tighter cap.
+    if (results.length > MAX_TOTAL_RESULTS) {
+      results = results.slice(0, MAX_TOTAL_RESULTS);
+      console.warn(`Result set capped at ${MAX_TOTAL_RESULTS}`);
+    }
+
     // v2.5.4 (ISSUE_003): JEV vectors are consumed ONLY by the relevance
     // ranking (sortResults), so they are computed LAZILY — here just when
     // the effective sort is relevance, and inside sortResults' relevance
@@ -5763,6 +6122,30 @@ class OpenTwitter {
     this.currentResults = results;
     this.lastQuery = query;
     this.displayedCount = 0;
+    // v2.9.0: every search starts a FRESH deep-pagination walk — the cursor
+    // restarts at now, the window reopens at DEEP_WINDOW_DAYS, the page
+    // counter and end-of-results state reset. A deep fetch still in flight
+    // from the PREVIOUS search is invalidated by the lastQuery identity
+    // check in fetchDeeper (it merges only into the search it was started
+    // for), so a slow old page can never pollute a new result pool.
+    this.deepPages = 0;
+    this.deepExhausted = false;
+    this.deepWidened = 0;
+    this.deepWindowDays = DEEP_WINDOW_DAYS;
+    this.deepCursorUntil = null;
+    this.deepCardEl = null;
+    this.renderedIds = new Set();
+    // v2.9.0 (guide step 6): the pagination counter tracks THIS search's
+    // pool. statusSuffix stays null until the final status assembles below —
+    // batch renders during the search stay silent, scroll batches after it
+    // emit FOUND n · suffixes · SHOWING x/y.
+    this.statusTotal = results.length;
+    this.statusSuffix = null;
+    // v2.9.0: remember the sort mode THIS pool is actually ordered by — deep
+    // page tail re-sorts must follow the pool's effective sort, not the
+    // app-level preference, because internal callers (loadSeed, the cache
+    // switch action) pass an explicit per-query sort.
+    this.lastEffectiveSort = effectiveSort;
     this.renderResults();
     
     // r5 (low): the per-handle failure message set inside fetchWithRateLimit
@@ -5782,7 +6165,14 @@ class OpenTwitter {
     }
     else if (livePartial) suffixes.push('LIVE FETCH INCOMPLETE');
     if (liveSkipped) suffixes.push('LIVE OFF · CACHE SCOPE');
-    updateStatus(`FOUND ${results.length} TWEETS${suffixes.length ? ' · ' + suffixes.join(' · ') : ''}`);
+    // v2.9.0 (guide step 6): the failure suffixes are stored for the scroll
+    // batches (they must survive the SHOWING x/y counter) and the first
+    // status already carries the counter when the first batch is smaller
+    // than the pool.
+    this.statusSuffix = suffixes.join(' · ');
+    const showingNow = this.displayedCount < this.statusTotal
+      ? ` · SHOWING ${this.displayedCount}/${this.statusTotal}` : '';
+    updateStatus(`FOUND ${results.length} TWEETS${suffixes.length ? ' · ' + suffixes.join(' · ') : ''}${showingNow}`);
   }
 
   async ensureJEVVectors(tweets) {
@@ -5907,6 +6297,11 @@ class OpenTwitter {
     // Infinite scroll appends below without wiping already-rendered cards.
     if (this.displayedCount === 0) {
       feed.innerHTML = '';
+      // v2.9.0: the DOM was just wiped (fresh search, /sort, /limit, /loadall
+      // rebuild) — nothing is rendered anymore, so the rendered-id tracker
+      // must reset with it or deep appends would skip tweets that are no
+      // longer on screen.
+      this.renderedIds = new Set();
       if (this.currentResults.length === 0) {
         // v2.5.2 (ISSUE_008): the empty state names the active scope so a
         // cache-only / liked search explains WHY it came up empty — the
@@ -5930,9 +6325,25 @@ class OpenTwitter {
       const tweet = this.currentResults[i];
       const card = this.createTweetCard(tweet, i);
       feed.appendChild(card);
+      // v2.9.0: every card that reaches the DOM is recorded so the deep
+      // pagination appends can dedupe against reality, not against an index
+      // pointer alone.
+      this.renderedIds.add(tweet.id);
     }
 
     this.displayedCount = toShow;
+
+    // v2.9.0 (guide step 6): live pagination counter — FOUND n TWEETS, the
+    // search's failure suffixes (never clobbered) and SHOWING x/y while more
+    // cards remain. Gated on statusSuffix !== null so renders DURING a search
+    // (before the final status assembles) stay silent, and so views with no
+    // active search counter (liked modal, wiped feed) never emit one.
+    if (this.statusSuffix !== null && this.statusTotal !== null) {
+      const suffix = this.statusSuffix ? ' · ' + this.statusSuffix : '';
+      const showing = this.displayedCount < this.statusTotal
+        ? ` · SHOWING ${this.displayedCount}/${this.statusTotal}` : '';
+      updateStatus(`FOUND ${this.statusTotal} TWEETS${suffix}${showing}`);
+    }
   }
 
   createTweetCard(tweet, index) {
@@ -6061,11 +6472,238 @@ class OpenTwitter {
   }
 
   loadMore() {
-    if (this.displayedCount >= this.currentResults.length || this.displayedCount >= this.domLimit) {
+    // v2.9.0: the sentinel now does double duty. While the pool still has
+    // unrendered cards it renders the next batch exactly as before; when the
+    // pool is exhausted it DEMANDS the next deep page (time-windowed re-fan)
+    // instead of leaving the feed dead-ended. The /limit cap stays a hard
+    // cap — reaching it never triggers network traffic (issue_019).
+    if (this.displayedCount >= this.domLimit) {
       return;
     }
-    
+    if (this.displayedCount >= this.currentResults.length) {
+      this.fetchDeeper().catch(err => {
+        console.warn('Deep pagination failed:', err && err.message ? err.message : err);
+        this.setDeepCard('⚠ OLDER PAGE FAILED · scroll to retry');
+        this.deepInflight = false;
+      });
+      return;
+    }
     this.renderResults();
+  }
+
+  // ---------- v2.9.0: endless deep pagination ----------
+  nextDeepWindow() {
+    // The next [sinceTs, untilTs) slice for the backward walk. The first
+    // page starts at 'now' (+1 day so the until operator covers today
+    // fully); every later page continues from the oldest timestamp already
+    // fetched. Explicit /since and /until bounds clamp the walk — pagination
+    // of a bounded query walks INSIDE its bounds and stops at the floor.
+    const DAY = 24 * 60 * 60 * 1000;
+    let untilTs = this.deepCursorUntil !== null ? this.deepCursorUntil : Date.now() + DAY;
+    const query = this.lastQuery;
+    if (query && Number.isFinite(query.endDate)) untilTs = Math.min(untilTs, query.endDate);
+    let sinceTs = untilTs - this.deepWindowDays * DAY;
+    if (query && Number.isFinite(query.startDate)) sinceTs = Math.max(sinceTs, query.startDate);
+    if (untilTs <= sinceTs) return null;  // walked past the explicit floor
+    return { sinceTs, untilTs };
+  }
+
+  removeDeepCard() {
+    if (this.deepCardEl && this.deepCardEl.parentNode) {
+      this.deepCardEl.parentNode.removeChild(this.deepCardEl);
+    }
+    this.deepCardEl = null;
+  }
+
+  setDeepCard(text) {
+    // One status strip at the very bottom of the feed (loading hint, end-of-
+    // results marker or failure notice). Replaced in place, never stacked —
+    // the IntersectionObserver can fire loadMore() repeatedly while the
+    // sentinel stays visible.
+    const feed = document.getElementById('feed');
+    if (!feed) return;
+    this.removeDeepCard();
+    const el = document.createElement('div');
+    el.className = 'deep-status';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    feed.appendChild(el);
+    this.deepCardEl = el;
+  }
+
+  async fetchDeeper() {
+    // Demand-driven next page: called when the rendered count reaches the
+    // pool end (scroll, /more). Live-scope only — cache/liked pools are
+    // finite by definition and deep fetching must not violate the scope
+    // invariant. Guards make it idempotent under a chatty observer.
+    if (this.deepInflight || this.deepExhausted) return;
+    if (!this.deepEnabled()) {
+      this.setDeepCard('END OF RESULTS · ' + this.currentResults.length + ' TWEETS · deep pagination is off (/deep on)');
+      return;
+    }
+    if (!this.lastQuery || typeof this.lastQuery !== 'object') return;
+    if (this.searching.active) return;  // failure panel owns the view
+    if (this.resolveScope(this.lastQuery.scope || this.defaultScope) !== 'live') {
+      this.setDeepCard('END OF RESULTS · ' + this.currentResults.length + ' TWEETS · live scope paginates; try /scope live');
+      return;
+    }
+    if (this.currentResults.length === 0) return;
+    if (this.currentResults.length >= DEEP_POOL_CAP || this.deepPages >= DEEP_MAX_PAGES) {
+      this.deepExhausted = true;
+      this.setDeepCard('END OF RESULTS · ' + this.currentResults.length + ' TWEETS · ' +
+        (this.currentResults.length >= DEEP_POOL_CAP ? 'pool cap reached' : 'page cap reached'));
+      return;
+    }
+
+    const query = this.lastQuery;
+    // v2.9.2 (review R7#2): the local is named deepWindow, deliberately NOT
+    // `window` — the old name shadowed the global window object for the
+    // whole method body (harmless today, a TypeError trap for any future
+    // edit touching window.* inside fetchDeeper).
+    const deepWindow = this.nextDeepWindow();
+    if (!deepWindow) {
+      this.deepExhausted = true;
+      this.setDeepCard('END OF RESULTS · ' + this.currentResults.length + ' TWEETS · oldest bound reached');
+      return;
+    }
+    const jobs = this.ingestion.buildDeepFanJobs(query, deepWindow);
+    if (jobs.length === 0) {
+      this.deepExhausted = true;
+      this.setDeepCard('END OF RESULTS · ' + this.currentResults.length + ' TWEETS · nothing to paginate');
+      return;
+    }
+
+    this.deepInflight = true;
+    this.deepPages++;
+    this.setDeepCard('⠿ LOADING OLDER RESULTS · PAGE ' + this.deepPages +
+      ' · ' + localDateKey(deepWindow.sinceTs) + ' → ' + localDateKey(deepWindow.untilTs) +
+      ' · ' + jobs.length + ' SOURCES');
+    try {
+      const fan = await this.ingestion.runFan(jobs, {});
+      // Identity guard: if a NEW search started while this page was in
+      // flight, its executeSearch replaced lastQuery with a different object
+      // (and reset this.deepCardEl/Inflight) — discard the stale page instead
+      // of polluting the fresh pool.
+      if (this.lastQuery !== query) return;
+
+      const seen = new Set(this.currentResults.map(r => r.id));
+      const fresh = [];
+      let oldestFetched = null;
+      for (const tweet of fan.tweets) {
+        if (!tweet || !tweet.id || seen.has(tweet.id)) continue;
+        // Track the oldest Fetched timestamp (matched or not) — the cursor
+        // must advance past every tweet a page delivered, matched or not,
+        // or a filter-dense window would re-fetch itself forever.
+        if (Number.isFinite(tweet.ts) && (oldestFetched === null || tweet.ts < oldestFetched)) {
+          oldestFetched = tweet.ts;
+        }
+        if (this.compiler.matchesFilter(tweet, query)) {
+          tweet.jev = this.vectorizer.vectorize(tweet.text + ' ' + tweet.handle);
+          tweet.jevVer = JEV_VERSION;
+          fresh.push(tweet);
+          seen.add(tweet.id);
+          await this.storage.put('search_cache', tweet);
+        }
+      }
+
+      if (fresh.length > 0) {
+        // Advance the cursor to the oldest fetched tweet; if the page failed
+        // to advance it (degenerate timestamps), fall back one window so the
+        // walk always makes progress.
+        const prevUntil = this.deepCursorUntil !== null ? this.deepCursorUntil : (Date.now() + 24 * 60 * 60 * 1000);
+        let newUntil = oldestFetched !== null ? Math.min(prevUntil, oldestFetched) : prevUntil - 1;
+        if (newUntil >= prevUntil) newUntil = prevUntil - 1;
+        this.deepCursorUntil = newUntil;
+        this.deepWidened = 0;
+        this.appendDeepResults(fresh);
+        this.setDeepCard('⠿ PAGE ' + this.deepPages + ' ADDED ' + fresh.length +
+          ' · SCROLL FOR MORE · ' + this.currentResults.length + ' TOTAL');
+        if (this.currentResults.length >= DEEP_POOL_CAP) {
+          this.deepExhausted = true;
+          this.setDeepCard('END OF RESULTS · ' + this.currentResults.length + ' TWEETS · pool cap reached (' + DEEP_POOL_CAP + ')');
+        }
+      } else if (fan.tweets.length > 0) {
+        // Sources answered but everything was a duplicate or filtered out:
+        // step the cursor back one day and keep walking (dedupe makes the
+        // overlap harmless; a filter-dense window must not dead-end the walk).
+        this.deepCursorUntil = (this.deepCursorUntil !== null ? this.deepCursorUntil : Date.now()) - 24 * 60 * 60 * 1000;
+        this.setDeepCard('⠿ PAGE ' + this.deepPages + ' · NO NEW MATCHES · WALKING BACK · SCROLL TO CONTINUE');
+      } else if (this.deepWidened < DEEP_MAX_WIDEN && this.deepWindowDays < DEEP_WINDOW_MAX_DAYS) {
+        // Empty page: the window may simply be sparse (or the sources may be
+        // walled) — widen once before declaring the end.
+        this.deepWidened++;
+        this.deepWindowDays = Math.min(this.deepWindowDays * 2, DEEP_WINDOW_MAX_DAYS);
+        this.setDeepCard('⠿ PAGE ' + this.deepPages + ' EMPTY · WIDENING WINDOW TO ' + this.deepWindowDays + ' DAYS · SCROLL TO CONTINUE');
+      } else {
+        this.deepExhausted = true;
+        this.setDeepCard('END OF LIVE RESULTS · ' + this.currentResults.length + ' TWEETS · ' +
+          this.deepPages + ' PAGES · sources return nothing older · /user @handle fetches profile feeds');
+      }
+    } finally {
+      this.deepInflight = false;
+    }
+  }
+
+  appendDeepResults(fresh) {
+    // Merge deep-page tweets into the pool and the DOM WITHOUT duplicates
+    // and WITHOUT touching the rendered prefix (no scroll jump, no duplicate
+    // cards). v2.9.0 refinement: day-granular since:/until: windows can hand
+    // back items NEWER than the previous page's oldest tweet, so under the
+    // chronological sort modes the UNRENDERED TAIL is re-sorted after every
+    // append — future batches keep walking in strict time order while the
+    // visible prefix stays exactly as the user left it. relevance/popularity
+    // keep plain append order; /sort re-ranks the WHOLE deep pool explicitly
+    // whenever a global order matters. Cards beyond the /limit cap are still
+    // not rendered (the cap stays hard).
+    const feed = document.getElementById('feed');
+    if (!feed) return;
+    const prefixLen = this.displayedCount;
+    this.currentResults = this.currentResults.concat(fresh);
+    // v2.9.0: the tail re-sort follows the pool's EFFECTIVE sort (the mode
+    // executeSearch actually ordered it by), not the app-level preference —
+    // a per-query sort passed by an internal caller must keep governing the
+    // pool it created.
+    const tailSortMode = this.lastEffectiveSort || this.currentSort;
+    if (tailSortMode === 'date' || tailSortMode === 'newest' || tailSortMode === 'oldest') {
+      const prefix = this.currentResults.slice(0, prefixLen);
+      const tail = this.currentResults.slice(prefixLen);
+      tail.sort((a, b) => (tailSortMode === 'oldest') ? (a.ts - b.ts) : (b.ts - a.ts));
+      this.currentResults = prefix.concat(tail);
+    }
+    let appended = 0;
+    for (const tweet of this.currentResults.slice(prefixLen)) {
+      if (this.displayedCount >= this.domLimit) break;
+      if (this.renderedIds.has(tweet.id)) continue;
+      const card = this.createTweetCard(tweet, this.displayedCount);
+      feed.appendChild(card);
+      this.renderedIds.add(tweet.id);
+      this.displayedCount++;
+      appended++;
+    }
+    // v2.9.0 (guide step 6): the pool grew — the counter's total follows and
+    // the scroll batches keep the SHOWING x/y segment live (with the search's
+    // failure suffixes preserved in front of it). v2.9.2 (review R7#3): the
+    // gate is statusTotal, NOT statusSuffix — a pool whose search was
+    // interrupted before the final status assembled (suffix still null), or
+    // any future caller that sets statusTotal directly, must still grow its
+    // FOUND n · SHOWING x/y counter (the empty-string suffix omits the
+    // segment); statusTotal can no longer go stale for later batches.
+    if (appended > 0 && this.statusTotal !== null) {
+      this.statusTotal = this.currentResults.length;
+      const suffix = this.statusSuffix ? ' · ' + this.statusSuffix : '';
+      const showing = this.displayedCount < this.statusTotal
+        ? ` · SHOWING ${this.displayedCount}/${this.statusTotal}` : '';
+      updateStatus(`FOUND ${this.statusTotal} TWEETS${suffix}${showing}`);
+    }
+    // Archive-side housekeeping for the status bar counts (cache grew).
+    this.updateStats().catch(err => console.warn('Stats update failed:', err));
+    return appended;
+  }
+
+  deepEnabled() {
+    // v2.9.0: /deep toggle — the persisted setting gates the network side
+    // only; rendering batches of the existing pool always work as before.
+    return this.deepSetting !== 'off';
   }
 
   async handleCommand(input) {
@@ -6118,6 +6756,25 @@ class OpenTwitter {
           updateStatus(`DEFAULT SCOPE: ${this.defaultScope.toUpperCase()} (RESOLVES: ${resolved.toUpperCase()})`);
         } else {
           updateStatus('INVALID SCOPE · USAGE: /scope live|cache|liked (auto = legacy alias of live)');
+        }
+        break;
+
+      case '/deep':
+        // v2.9.0: endless deep-pagination toggle (persisted like /live and
+        // /scope). With deep ON, scrolling past the end of the result pool
+        // fans out the next OLDER time-window page automatically; with deep
+        // OFF the feed stops at the current pool (the status names the lever).
+        if (args[0] === 'on') {
+          this.deepSetting = 'on';
+          this.deepExhausted = false;
+          await this.persistDeepSettings();
+          updateStatus('DEEP PAGINATION ON · scrolling past the pool fetches older time-window pages (cap ' + DEEP_MAX_PAGES + ' pages / ' + DEEP_POOL_CAP + ' tweets)');
+        } else if (args[0] === 'off') {
+          this.deepSetting = 'off';
+          await this.persistDeepSettings();
+          updateStatus('DEEP PAGINATION OFF · the feed stops at the current pool · /deep on re-enables');
+        } else {
+          updateStatus(`DEEP: ${this.deepEnabled() ? 'ON' : 'OFF'} · PAGES FETCHED: ${this.deepPages} · WINDOW: ${this.deepWindowDays}d · CURSOR: ${this.deepCursorUntil !== null ? localDateKey(this.deepCursorUntil) : 'now'} · USAGE: /deep on|off`);
         }
         break;
         
@@ -6205,6 +6862,14 @@ class OpenTwitter {
           const validSorts = ['relevance', 'date', 'newest', 'oldest', 'popularity'];
           if (validSorts.includes(args[0])) {
               this.currentSort = args[0];
+              // v2.9.2 (review R7#1): the pool is about to be re-rendered in
+              // THIS mode, so the effective-sort memory must follow —
+              // appendDeepResults' tail re-sort (lastEffectiveSort ||
+              // currentSort) would otherwise keep the search's ORIGINAL
+              // mode, and older pages appended after an explicit /sort could
+              // land out of order under the user's chosen
+              // date/newest/oldest ordering.
+              this.lastEffectiveSort = this.currentSort;
               // Re-sort the existing array before re-rendering (issue_008):
               // previously this only changed the label. v2.6.4: sortResults
               // is async (chunked vector fill) — awaited so the re-render
@@ -6212,6 +6877,9 @@ class OpenTwitter {
               this.currentResults = await this.sortResults(this.currentResults, this.currentSort, this.lastQuery);
               this.displayedCount = 0;
               this.renderResults();
+              // v2.9.0 (guide step 9): the sort preference persists across
+              // reloads, exactly like /live, /scope and /deep.
+              await this.persistSortSettings();
               updateStatus(`SORT: ${this.currentSort.toUpperCase()}`);
           } else {
               updateStatus(`INVALID SORT: ${args[0]}`);
@@ -7036,7 +7704,8 @@ def _relay_validate_target(raw):
     """Static URL checks for /api/fetch. Returns (host, path_query).
 
     Relays ONLY https:// targets that parse to a plain hostname — no
-    userinfo, no explicit port, strict hostname shape, no local-style names.
+    userinfo, no explicit port, strict hostname shape (RFC 1035 DNS length
+    bounds included, v2.9.1/R6#3), no local-style names.
     (The strict pattern itself already refuses bare 'localhost' and IP
     literals: a relayed bridge is always a hostname.)
 
@@ -7073,6 +7742,14 @@ def _relay_validate_target(raw):
         raise RelayError(400, 'explicit ports are not allowed in relay targets')
     host = (parts.hostname or '').lower().rstrip('.')
     if not host or not _RELAY_HOST_RE.match(host):
+        raise RelayError(400, 'invalid hostname')
+    # v2.9.1 (review R6#3): RFC 1035 DNS length bounds. The shape regex
+    # alone accepts a ~2000-character host that would sail through to
+    # getaddrinfo and come back as a generic 502; bound the whole name and
+    # each label so the refusal is a clean 400 before any resolver work.
+    if len(host) > 253:
+        raise RelayError(400, 'invalid hostname')
+    if any(len(label) > 63 for label in host.split('.')):
         raise RelayError(400, 'invalid hostname')
     if host == 'localhost' or host.endswith('.localhost') or host.endswith('.local'):
         raise RelayError(403, 'local hostnames are not relayed')
@@ -7323,7 +8000,10 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
     come straight from the embedded constants of THIS one file, so the
     script's directory stays pristine wherever the file is copied and run.
     Relay endpoints are handled before asset routing and never fall through
-    to the filesystem.
+    to the filesystem. v2.9.1 (review R6#1): nothing falls through to the
+    filesystem at ALL — a request that is neither an embedded asset nor an
+    /api/* endpoint hard-404s, so no file sitting next to this script (the
+    script itself included) can ever be served on 127.0.0.1.
     """
 
     # Fix E03: Correct Content-Type for webmanifest
@@ -7332,11 +8012,13 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         **SimpleHTTPRequestHandler.extensions_map
     }
 
-    # issue_001: non-core paths resolve ONLY against the launcher's own
-    # directory, regardless of the process CWD. translate_path() resolves
-    # every request against this root (and already refuses '..' traversal),
-    # so running the launcher from $HOME can never expose unrelated local
-    # files on 127.0.0.1. Core assets never touch the filesystem at all.
+    # issue_001 + v2.9.1 (review R6#1): non-core paths used to resolve ONLY
+    # against the launcher's own directory (never the process CWD), with
+    # translate_path() refusing '..' traversal; since v2.9.1 they do not
+    # reach the filesystem at all — non-asset requests hard-404 in
+    # _do_GET_routes/_do_HEAD_routes, and directory=BASE_DIR survives only
+    # as the base-class configuration. Core assets never touch the
+    # filesystem at all.
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
@@ -7377,11 +8059,18 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         # response used to raise an UNGUARDED BrokenPipeError here (the two
         # relay branches sat outside the try), and stock http.server answers
         # that with a full socketserver traceback per abandoned request.
+        # v2.9.1 (review R6#4): the guard widened to OSError —
+        # BrokenPipeError and ConnectionResetError ARE OSErrors, so the same
+        # one-line log now also covers the remaining transport-level
+        # failures (timed-out sends, ECONNABORTED, ...) that used to dump a
+        # full socketserver traceback per request. Deliberately NOT except
+        # Exception: real bugs must stay visible.
         try:
             self._do_GET_routes()
-        except (BrokenPipeError, ConnectionResetError):
+        except OSError:
             # Client went away mid-response (readiness probe, aborted
-            # download, abandoned relay body); log one line and move on.
+            # download, abandoned relay body) or the socket failed; log one
+            # line and move on.
             print("⚠ Client disconnected mid-response; request aborted.")
 
     def _do_GET_routes(self):
@@ -7401,16 +8090,25 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         if asset is not None:
             self._send_asset(asset[0], asset[1])
             return
-        super().do_GET()
+        # v2.9.1 (review R6#1): hard 404. The old fall-through to
+        # SimpleHTTPRequestHandler(directory=BASE_DIR) served ANY file next
+        # to opentwitter.py — the launcher itself, editor backups, directory
+        # listings — on 127.0.0.1, with cross-origin reads kept out only by
+        # the implicit absence of CORS headers. The embedded assets and the
+        # two /api/* endpoints are the ENTIRE intended surface; nothing is
+        # ever served from the filesystem (the overridden send_error() logs
+        # the refused path).
+        self.send_error(404)
 
     def do_HEAD(self):
         # v2.6.1: HEAD answers the embedded assets from memory too (headers
         # only, no body) so readiness probes and install checks behave the
         # same as GET. v2.6.4: the whole route runs inside the same
         # client-disconnect guard as do_GET (non-asset HEADs included).
+        # v2.9.1 (review R6#4): widened to OSError — see do_GET.
         try:
             self._do_HEAD_routes()
-        except (BrokenPipeError, ConnectionResetError):
+        except OSError:
             print("⚠ Client disconnected mid-response; request aborted.")
 
     def _do_HEAD_routes(self):
@@ -7419,7 +8117,9 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         if asset is not None:
             self._send_asset(asset[0], asset[1], head_only=True)
             return
-        super().do_HEAD()
+        # v2.9.1 (review R6#1): hard 404 — same surface rule as
+        # _do_GET_routes; HEAD never reaches the filesystem either.
+        self.send_error(404)
 
     def send_error(self, code, message=None, explain=None):
         """Log 404s explicitly (routine per-request logging is suppressed below)."""
@@ -7507,9 +8207,13 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
 
 
 def check_python_version():
-    """Ensure Python 3 is available."""
-    if sys.version_info.major < 3:
-        print("❌ Error: Python 3 is required.")
+    """Ensure Python 3.7+ is available (hard floor also enforced at import)."""
+    # v2.9.1 (review R6#2): (3, 7) is the real floor — ThreadingHTTPServer,
+    # TextIOWrapper.reconfigure() and the rest of the module need it, so
+    # major < 3 was a milder check than the code actually requires. The
+    # import-time guard above stops Python 3.6 before this can even run.
+    if sys.version_info < (3, 7):
+        print("❌ Error: Python 3.7 or newer is required.")
         sys.exit(1)
     print(f"✓ Python {sys.version_info.major}.{sys.version_info.minor} detected")
 
