@@ -4,7 +4,7 @@
 ▙▌▙▌▙▖▌▌▐ ▚▚▘▌▐▖▐▖▙▖▌ 
   ▌
 ```
-**v2.8.3**
+**v2.9.2**
 
 **A single-file, self-contained local dashboard for reading X/Twitter — served entirely from memory by a Python launcher, with a server-side fetch relay that routes around the dead public Nitter infrastructure.**
 
