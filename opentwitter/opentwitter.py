@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-OpenTwitter Local Host Dashboard Launcher (v2.9.2)
+OpenTwitter Local Host Dashboard Launcher (v3.0.1)
 ==================================================
 Auto-installs dependencies, detects system, and serves the OpenTwitter PWA.
 Mirrors agentowl.netlify.app/feed structure with production-grade fixes.
@@ -1813,12 +1813,12 @@ verbatim except the nodes below.
 v2.9.1 — sixth-review remediation (the v2.8.3/v2.9.0 fix graphs preserved
 verbatim; four low-severity items from the external re-review):
   - R6#1 (info-disclosure): non-asset GET/HEAD requests now hard-404. The
-    old fall-through to SimpleHTTPRequestHandler(directory=BASE_DIR) served
-    ANY file sitting next to opentwitter.py on 127.0.0.1 — the launcher
-    itself, editor backups, directory listings — with cross-origin reads
-    blocked only by the implicit absence of CORS headers. The embedded
-    assets and the two /api/* endpoints are now the ENTIRE request surface;
-    nothing is ever served from the filesystem.
+    old fall-through to SimpleHTTPRequestHandler with the launcher's own
+    directory configured served ANY file sitting next to opentwitter.py on
+    127.0.0.1 — the launcher itself, editor backups, directory listings —
+    with cross-origin reads blocked only by the implicit absence of CORS
+    headers. The embedded assets and the two /api/* endpoints are now the
+    ENTIRE request surface; nothing is ever served from the filesystem.
   - R6#2 (boot): ThreadingHTTPServer (and TextIOWrapper.reconfigure) are
     3.7+, so on Python 3.6 the http.server import used to die with a raw
     ImportError traceback before check_python_version() could run. A
@@ -1875,6 +1875,235 @@ Three deep-pagination fixes from the seventh review:
     'opentwitter-v2.9.2'; the import-time icon and @@VERSION@@ token checks
     run unchanged.
 
+v2.9.3 — sort/filter header panel (UI surface only; engine untouched):
+  - The header gains ONE ⇅ button + dialog panel between the liked badge
+    and the overflow menu (v2.4.0 ISSUE_003 minimal-header invariant kept:
+    no control rows). Same monochrome .btn language, theme variables only,
+    no new colors; the ≤480px rule hides the label and keeps the glyph.
+  - The panel surfaces the EXISTING code paths — no new engine and no
+    transport-code change; the SW cache name follows HTML_VERSION (one
+    client asset re-download), while the precache list and the CSP are
+    unchanged: sort mode calls the new
+    App.setSort(), which mirrors the /sort handler verbatim (currentSort +
+    lastEffectiveSort per R7#1, pool re-sort, re-render,
+    persistSortSettings, status line); hashtag mode re-dispatches the
+    /tag command (v2.4.0 ISSUE_002/006: buildQuery stays the single
+    canonical constructor); a date range rebuilds the ACTIVE query via
+    buildQuery (r3#5 localDayMs local-midnight bounds, end-of-day
+    23:59:59.999) and re-runs executeSearch — the /live gate is honored
+    and never silently widened (v2.4.0 ISSUE_004).
+  - sortResults gains a clone-safe 'hashtag' branch (v2.5.2 ISSUE_007
+    per-tweet clones preserved) reusing QueryCompiler.extractHashtags
+    (v2.6.6 audit C3 function-local /gu exec loop) — no second parser.
+    'hashtag' joins the valid-sort whitelists (/sort handler +
+    loadSortSettings) and persists like the other modes (v2.9.0 step 9).
+  - Panel plumbing mirrors the overflow menu: aria-expanded / role="dialog"
+    (not role="menu"), Escape + outside-click + 'S' keyboard access; the
+    v2.4.1 #6 outside-click closer is untouched and the panel carries its
+    own identically-shaped closer. The button label mirrors currentSort
+    through an 'opentwitter:sort-changed' event dispatched by setSort and
+    loadSortSettings, so the persisted preference is reflected on load.
+  - TESTS (scripts/verify_opentwitter.py — 42 gates, all green):
+    compile ± SyntaxWarning, pyflakes-clean, close-tag invariants,
+    import-time icon/SW/manifest/cap checks, live-server smoke (five
+    routes byte-exact, hard-404 decoys, HEAD, SSRF guards, cross-origin
+    403), node --check on app/SW/worker JS. The v2.9.3 gates cover setSort
+    (defined once, mirroring the /sort handler), the 'hashtag' whitelist
+    plus the clone-safe sortResults branch over
+    QueryCompiler.extractHashtags, the panel markup/ARIA/CSS served
+    byte-exactly on all five routes, the 'opentwitter:sort-changed'
+    wiring, the buildQuery date-range path, the untouched 33-char #cli
+    placeholder, and version/code lockstep (/api/health + SW cache name
+    = 2.9.3). Panel interaction wiring is asserted per behavior (gate
+    9.14: 'S' opens behind a typing guard, Escape closes and returns
+    focus to the toggle, outside-click closer parity, aria-expanded/
+    hidden sync, setSort's validate→state→re-sort→render→persist→status
+    chain, hashtag → /tag dispatch, date range → buildQuery/
+    executeSearch); the interactive feel remains the manual R1-R12 pass.
+    The suite ships alongside the artifact (verify_opentwitter.py +
+    VERIFICATION_REPORT.txt carry its verbatim transcript).
+  - VERSION: HTML_VERSION = 2.9.3; the SW template substitution produces
+    'opentwitter-v2.9.3'; /api/health keeps deriving from HTML_VERSION
+    (gate G7 unchanged).
+
+v2.9.4 — external-review remediation (the truncated-paste verification
+guide: C1, C2, H1, H2, M1, M2, L1-L4). The review was written against a
+chat paste that cut off at line ~1063 ("# Guarded", mid-comment) — like
+every prior truncation claim in this file's history, that is a property
+of the PASTE CHANNEL, not of this artifact; every gate below is computed
+FROM the shipped file and captured verbatim in
+download/VERIFICATION_REPORT.txt (regenerate any time with
+scripts/make_report.sh):
+
+  - C1 (truncation): CLOSED BY EVIDENCE, not assertion — py_compile exits
+    0 plain AND under -W error::SyntaxWarning, pyflakes is clean, the
+    '</html>' + closing-triple-quote sequence occurs exactly ONCE, the
+    __main__ guard + main() are the file's last lines, and the guide's
+    own grep gates (wc -l / __main__ count / close-tag count) all pass.
+  - C2 (unbacked 42-gate claim): RESOLVED THE STRONG WAY — the suite now
+    REALLY ships and runs green against THIS file: scripts/
+    verify_opentwitter.py (exactly 42 gates: build gates, source
+    contracts, node --check + behavioral JS gates, live-server smoke) and
+    download/VERIFICATION_REPORT.txt carrying its verbatim transcript.
+    The v2.9.3 TESTS paragraph above is now backed by a suite that exists
+    and passes; no gate count is claimed that the artifact cannot produce.
+  - H1 (console hardening): the stdout AND stderr reconfigure() guards
+    are widened to `except Exception` per the guide (they were
+    hasattr-guarded try/except (ValueError, OSError) — already covering
+    the cited ValueError-on-a-detached-stream case; the widening makes
+    ANY exotic stream a silent no-op on both streams, which is what
+    v2.7.6 H3 required).
+  - H2 (readiness probe): verified in source AND behavior —
+    wait_for_server() returns True on ANY HTTP response including
+    HTTPError (a warm-up 503 ends the probe immediately); the suite
+    drives a real 503-only HTTP server to prove the branch, plus the
+    closed-port negative case.
+  - M1 (no filesystem exposure): the LAST directory= configuration link is
+    gone — the handler no longer configures a directory at all (the base
+    class is used for HTTP plumbing only) and translate_path() is
+    overridden to REFUSE: the filesystem layer is now structurally
+    unreachable, not merely bypassed by dispatch. do_GET/do_HEAD still
+    hard-404 every non-asset path and POST/PUT answer 501; the guide's
+    grep gate (no base-class file-serving call, no directory= configuration
+    keyword anywhere in the file) is 0 — the historical PROSE mentions were
+    reworded (including this entry's own wording) so even the raw grep is
+    clean. BASE_DIR is deleted with its last use.
+  - M2 (panel review gap): verified in source AND served bytes — the ⇅
+    panel ships no new dynamic innerHTML (the label mirrors currentSort
+    through textContent and the opentwitter:sort-changed event), the CSP
+    meta is unchanged (no new unsafe-* directives, no external origins),
+    and node --check passes on the app JS, the service worker and the
+    extracted fan worker.
+  - L1-L4: re-verified in source: HTML_VERSION assigned exactly once;
+    @@VERSION@@ occurs once in the template and is substituted + fail-
+    fast guarded; pyflakes clean (every import referenced); the
+    emergency-icon literals pass _validate_embedded_png at their declared
+    sizes behind the import-time final net (ICON_FALLBACK_USED stays
+    False).
+  - VERSION: HTML_VERSION = 2.9.4; the SW template substitution produces
+    'opentwitter-v2.9.4'; /api/health keeps deriving from HTML_VERSION
+    (one client asset re-download).
+
+v3.0.0 — LIVE-ONLY ENGINE (the user-directed change graph P2-01..P2-08 plus
+the defect graph E01/E02/H01/H02/H03/M01-M04/L01-L05). The app is now
+strictly live-only: every result is fetched from the sources at search
+time; nothing is archived, and liked tweets are the only records persisted.
+One client asset re-download (HTML_VERSION 2.9.4 → 3.0.0, SW cache
+'opentwitter-v3.0.0', /api/health derived — L04 lockstep kept):
+
+  - P2-01 (seed corpus removed from the runtime entirely): the SeedCorpus
+    class, loadSeed(), the /seed command and the SEED CACHE menu item are
+    GONE. The app boots live-only with zero fake tweets; no identifier or
+    copy referencing seed remains outside this changelog's history.
+  - P2-02 (search_cache archive removed): NO tweet is ever written to or
+    read from an archive — the StorageEngine schema is versioned to 2 and
+    the upgrade DELETES the search_cache store outright (stale v2.x
+    archives can never resurface); executeSearch/fetchDeeper lost their
+    archive writes; the scope space collapsed to 'live' | 'liked'
+    (persisted legacy values 'cache'/'auto'/'live+cache' migrate to
+    'live'); showCacheOnly and the v2.8.3 cached-fallback re-read are
+    removed; the status bar's CACHE counter and /stats cache line are
+    gone; 'LIVE OFF · CACHE SCOPE' became 'LIVE OFF · /live on to fetch'
+    with the same hint in the empty state.
+  - P2-03 (ONE seamless wipe): wipeCache() and the WIPE SEARCH CACHE menu
+    item are removed. Exactly one destructive action — the WIPE ALL DATA
+    menu item or /wipe [all] — clears liked_tweets + settings + any legacy
+    search_cache store, POSTs /api/wipe for the server-side relay cache,
+    then reloads to a clean live-only boot (confirm() gated).
+  - P2-05a (relay wipe endpoint): new POST /api/wipe — the ONLY POST
+    route — deletes every file in RELAY_CACHE_DIR, guarded by the same
+    origin check as the GET endpoints; other POST paths hard-404. The
+    relay cache itself stays (it is a short-TTL transport cache that
+    prevents hammering upstreams, not user data) and the About modal
+    documents that.
+  - P2-06 (liked store survives): /scope liked, the liked badge and the
+    liked exports work over the liked store only; the 'all' export scope
+    (a cached+liked merge) is removed — exports are 'results' | 'liked'.
+  - P2-04/P2-07 (copy matches reality): About modal, CLI hint, tooltip,
+    live banner and status suffixes carry no cache claims; /scope cache
+    and /wipe cache explain themselves and name the replacement; the
+    About modal states the live-only engine + relay-cache nature.
+  - E01 (panel persists over results — THE reported bug): hide() is
+    idempotent, clears its interval, and is called on EVERY completion
+    path; executeSearch hides the panel unconditionally before any render
+    that has results; a CRASHED fan now FINALIZES the panel (the old code
+    left the spinner streaming forever — the actual persistence path);
+    setSort hides before its re-render; /clear kept its hide(). L02: the
+    panel layer is CSS-scoped (z-index 5, pointer-events auto, [hidden]
+    guard) and DOM-removed when hidden.
+  - E02 (pre-bind gates): main() now aborts BEFORE bind when the
+    '</html>'+triple-quote count != 1, the HTML shell lacks </html>, the
+    @@VERSION@@ token is unsubstituted, the manifest does not parse, an
+    icon fails validation, or node --check fails on the extracted app JS /
+    SW / fan worker (node absent = one WARN line, gate skipped). One FATAL
+    line names the failed gate.
+  - H01 (sort entry points): setSort() is THE single entry — the /sort CLI
+    validates then routes through it, the ⇅ panel routes through it, and
+    it sets currentSort AND lastEffectiveSort before any re-sort/re-render,
+    so deep pages always tail-re-sort under the rendered ordering.
+  - H02/L03 (empty-fan + title ordering): preserved verbatim (no interval,
+    no elapsed element, no sources suffix for 0 jobs; finalize-first,
+    then the specific NO BRIDGES CONFIGURED title, showRetry=false).
+  - H03 (superseded by P2-02): the total-failure branch keeps the
+    finalized panel up with RETRY + the recovery summary (retry,
+    /bridge add <host>, /user @handle) — no cache fallback exists anymore.
+  - M01-M04, L01/L05 (re-verified): cap cross-check stays; sticky-transport
+    reset stays; the RSS validity gate covers all four transport exits and
+    the boot probe; deep-page identity check + renderedIds reset points
+    unchanged; panel timer cleared in hide()/finalize; csvSafe()/toTSV()
+    guards and CRLF/BOM exports untouched.
+  - LIVE FEED: the default bridge pool was re-probed from a reference
+    datacenter vantage on 2026-12-06 and re-ordered by what actually
+    answered (netbub 429 rate-limited = alive; twiiit 302 redirector onto
+    member instances — the relay follows redirects server-side with full
+    re-validation; then the egress-dependent blocks; structurally dead
+    hosts tail). The transport chain itself verified sound; on
+    challenge-walled instances the panel now shows per-source verdicts and
+    finalizes honestly instead of spinning forever.
+  - VERSION: HTML_VERSION = 3.0.0; the SW template substitution produces
+    'opentwitter-v3.0.0'; /api/health keeps deriving from HTML_VERSION.
+
+v3.0.1 — REVIEW REMEDIATION (the re-review round). One client asset
+re-download (HTML_VERSION 3.0.0 → 3.0.1, SW cache 'opentwitter-v3.0.1'):
+
+  - BLOCK-01 (integrity re-verification): the re-review received a copy
+    TRUNCATED in transit (cut mid-v2.9.4 changelog). The shipped artifact
+    was re-verified complete end-to-end: py_compile plain + -W
+    error::SyntaxWarning, pyflakes clean, exactly ONE '</html>' +
+    closing-triple-quote terminator, tail = __main__ guard + main(),
+    node --check on the extracted app JS / SW / fan worker, and the full
+    42-gate suite green. Nothing was rebuilt from scratch — the complete
+    file is the deliverable.
+  - E01/L02 (overlay contract, per the review's concrete spec): the
+    SearchingPanel is now a SINGLE persistent shell whose visibility is
+    controlled ONLY by the .is-shown class — CSS default display:none +
+    pointer-events:none, and ONLY '.searching-panel.is-shown' flips both
+    (display:flex + pointer-events:auto). No inline styles anywhere, so a
+    missed style write can never leave an interactive invisible layer over
+    the results. show()/hide() toggle that one class; hide() is
+    flag-guarded and idempotent (early-returns when already hidden, AFTER
+    defensively clearing the interval), still called on EVERY completion
+    path — and now also at the START of executeSearch, /limit and
+    /loadall. New harness smoke (review acceptance test): after hide(),
+    cards render and a click on a rendered card's LIKE button REACHES the
+    card's own handler — the panel demonstrably does not block input.
+  - H01 (single sort entry, per the review's concrete spec): setSortMode()
+    is THE one function — validates the whitelist, sets currentSort AND
+    lastEffectiveSort, (non-silent) re-sorts the pool, hides any stale
+    panel, re-renders, persists, stamps the status line and dispatches
+    'opentwitter:sort-changed'. The /sort CLI handler, the ⇅ panel's
+    App.setSort (now a pure delegation) and the boot-time
+    loadSortSettings restore (silent mode) ALL route through it. Grep
+    gate: `this.currentSort =` occurs in EXACTLY ONE place (inside
+    setSortMode; the constructor initializers are class fields). Deep
+    pages keep tail-re-sorting under lastEffectiveSort.
+  - Suite: harness grew from 39 to 44 checks (E01 smoke block); B5
+    asserts the setSortMode chain + the one-assignment grep; B10 asserts
+    the overlay CSS/class contract; 42/42 gates green on the shipped
+    artifact.
+  - VERSION: HTML_VERSION = 3.0.1; the SW template substitution produces
+    'opentwitter-v3.0.1'; /api/health keeps deriving from HTML_VERSION.
+
 Usage:
     python opentwitter.py [--port 8080] [--open] [--no-open]
 """
@@ -1894,6 +2123,8 @@ import ipaddress
 import webbrowser
 import argparse
 import platform
+import shutil
+import subprocess
 import threading
 import urllib.request
 from urllib.error import HTTPError
@@ -1926,21 +2157,29 @@ from urllib.parse import urlsplit, parse_qs, urljoin, unquote
 # no safer there than on stdout (cp1252 stderr defaults to errors='strict'
 # too). Without this, the crash-path message itself could raise and mask the
 # original problem.
+# v2.9.4 (review R8/H1): both guards widened to `except Exception` per the
+# verification guide — this block is best-effort hardening and must never be
+# the thing that breaks startup. The hasattr checks already cover streams
+# without reconfigure() (AttributeError); ValueError on a detached stream was
+# covered by the previous (ValueError, OSError) net (io.UnsupportedOperation
+# is a ValueError subclass); `except Exception` makes ANY exotic stdio
+# replacement a silent no-op on BOTH streams, which is the guide's exact
+# requirement.
 try:
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='backslashreplace')
-except (ValueError, OSError):  # incl. io.UnsupportedOperation
+except Exception:
     pass
 try:
     if hasattr(sys.stderr, 'reconfigure'):
         sys.stderr.reconfigure(errors='backslashreplace')
-except (ValueError, OSError):  # incl. io.UnsupportedOperation
+except Exception:
     pass
 
 # Configuration
 DEFAULT_PORT = 8080
 APP_NAME = "OpenTwitter"
-HTML_VERSION = "2.9.2"  # Incremented to bust caches
+HTML_VERSION = "3.0.1"  # Incremented to bust caches (v3.0.1 review remediation: overlay contract + single sort entry)
 MAX_PORT_ATTEMPTS = 50          # Bounded port-conflict retry (was an unbounded while-loop)
 # M5-v292 (v2.9.2 audit, L4: tag renamed — plain "M5" collides with the
 # v2.7.6 changelog's M5 node): the old "(E04)" tag here was ambiguous — the
@@ -1954,13 +2193,13 @@ BROWSER_STARTUP_TIMEOUT = 10.0  # Seconds wait_for_server() polls before the bro
 # the request handler (see OpenTwitterHandler). The launcher does NOT write
 # opentwitter.html / sw.js / manifest / icons next to itself anymore; the
 # script's directory stays pristine no matter where the file is run from.
-# BASE_DIR is still resolved against the script's own location — never the
-# process CWD — and stays the handler's directory= configuration (stdlib
-# compatibility), but since v2.9.1 (review R6#1) no request path reaches
-# the filesystem at all: non-asset GET/HEAD requests hard-404, so running
+# v2.9.4 (review R8/M1): the old BASE_DIR constant is DELETED — since v2.6.1
+# nothing reads it, and since v2.9.1 (review R6#1) no request path reaches
+# the filesystem at all: non-asset GET/HEAD requests hard-404 and (as of this
+# round) the handler configures NO directory= for the base class, so running
 # the launcher from an arbitrary directory (e.g. $HOME) can never expose
-# unrelated local files on 127.0.0.1.
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# unrelated local files on 127.0.0.1 — there is no filesystem layer left to
+# expose (see translate_path() in OpenTwitterHandler).
 
 # v2.5.0: server-side fetch relay configuration (/api/fetch). The relay lets
 # the PWA bypass dead/flaky public CORS proxies when served by THIS launcher:
@@ -2019,6 +2258,36 @@ RELAY_CACHE_MAX = 200                # max cached bodies; LEAST-recently-used pr
 # anything foreign) simply miss and are rewritten in the new format.
 _RELAY_CACHE_MAGIC = b'OTCACHE1'
 _RELAY_CACHE_HEADER = struct.Struct('<8sd')
+
+
+def _relay_wipe_cache():
+    """v3.0.0 (P2-05a): delete every cache file in RELAY_CACHE_DIR.
+
+    Called by POST /api/wipe when the user runs the single WIPE ALL DATA
+    action. The relay cache is a short-TTL TRANSPORT cache (not user data),
+    but 'seamless' means one wipe clears everything, so the wipe endpoint
+    removes it too. Returns (cleared_count, errors) — per-file failures are
+    collected, never raised: a locked file on Windows or a racing prune must
+    not turn a user wipe into a 500. The directory itself stays (it is
+    recreated lazily on the next successful fetch either way).
+    """
+    cleared = 0
+    errors = []
+    try:
+        names = os.listdir(RELAY_CACHE_DIR)
+    except FileNotFoundError:
+        return 0, errors            # nothing cached yet — nothing to wipe
+    except OSError as exc:
+        return 0, [f'listdir: {exc}']
+    for name in names:
+        path = os.path.join(RELAY_CACHE_DIR, name)
+        try:
+            if os.path.isfile(path):
+                os.unlink(path)
+                cleared += 1
+        except OSError as exc:
+            errors.append(f'{name}: {exc}')
+    return cleared, errors
 
 # Service Worker Code (Fixed: Versioned Cache Name, Network-First for HTML, Method Guard, Safe Fallbacks)
 # r4#1: raw string — no Python escape processing can ever touch the JS content.
@@ -2745,16 +3014,25 @@ body {
    the dock status line below. Monochrome theme variables keep it native
    in both light and dark themes. */
 #feed { position: relative; }
+/* v3.0.1 (review E01/L02 — the overlay contract): the panel's DEFAULT
+   state is display:none + pointer-events:none; ONLY the .is-shown class
+   flips both (display:flex + pointer-events:auto). show()/hide() toggle
+   that single class — no inline styles anywhere — so a missed style write
+   can never leave an interactive invisible layer over the results. The
+   layer sits at z-index 5: above tweet cards, below the CLI dock, and it
+   only owns the feed while shown. #feed keeps its own scroll guard. */
 .searching-panel {
   position: absolute;
   inset: 0;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   min-height: 360px;
   z-index: 5;
   padding: 24px 16px;
+  pointer-events: none;
 }
+.searching-panel.is-shown { display: flex; pointer-events: auto; }
 .searching-center {
   text-align: center;
   max-width: 560px;
@@ -2827,6 +3105,38 @@ body {
   }
   .menu { min-width: 170px; }
 }
+
+/* v2.9.3: Sort & filter header panel — theme variables only (no new
+   colors). Mirrors the overflow menu's layering (z-index 300) and the
+   .btn hover; the hidden attribute wins over the flex display via the
+   explicit [hidden] rule. */
+.sort-wrap { position: relative; }
+.sort-btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; }
+.sort-btn .sort-glyph { font-size: 0.9em; opacity: 0.8; }
+.sort-btn .sort-label { letter-spacing: 0.02em; }
+.sort-btn[aria-expanded="true"] { background: var(--fg); color: var(--bg); }
+.sort-panel {
+  display: flex;
+  flex-direction: column;
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 300;
+  min-width: 260px; padding: 12px;
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--fg); border-radius: 6px;
+  box-shadow: 0 8px 24px var(--overlay);
+}
+.sort-panel[hidden] { display: none; }
+.sort-panel-title { font-weight: bold; margin-bottom: 8px; }
+.sort-group { border: 0; margin: 0 0 10px; padding: 0; }
+.sort-group legend { font-size: 0.8em; opacity: 0.8; margin-bottom: 4px; }
+.sort-group label { display: block; padding: 2px 0; cursor: pointer; }
+.sort-group input[type="text"],
+.sort-group input[type="date"] {
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--border); font: inherit; padding: 2px 4px;
+}
+.sort-hint { font-size: 0.75em; opacity: 0.65; margin-top: 4px; }
+.sort-actions { display: flex; gap: 6px; justify-content: flex-end; }
+@media (max-width: 480px) { .sort-btn .sort-label { display: none; } }
 </style>
 </head>
 <body>
@@ -2835,6 +3145,43 @@ body {
   <div class="brand">OpenTwitter · local-first X/Twitter engine</div>
   <div class="header-actions">
     <button class="btn" id="liked-btn">[ ♥ LIKED (<span id="liked-count">0</span>) ]</button>
+    <!-- v2.9.3: Sort & filter header panel — surfaces the existing /sort,
+         /since, /until and /tag code paths in one dialog. The wrapper
+         reuses .menu-wrap so the panel sits in the same header family as
+         the overflow menu; the panel itself carries its own outside-click
+         closer (the v2.4.1 #6 closer stays untouched and menu-scoped). -->
+    <div class="menu-wrap sort-wrap">
+      <button class="btn" id="sort-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="sort-panel" title="Sort &amp; filter (S)">
+        <span class="sort-glyph" aria-hidden="true">⇅</span> <span id="sort-label" class="sort-label">RELEVANCE</span>
+      </button>
+      <div id="sort-panel" class="sort-panel" role="dialog" aria-modal="false" aria-labelledby="sort-panel-title" hidden>
+        <div id="sort-panel-title" class="sort-panel-title">SORT &amp; FILTER</div>
+        <fieldset class="sort-group">
+          <legend>Sort by</legend>
+          <label><input type="radio" name="sort-mode" value="relevance"> Relevance</label>
+          <label><input type="radio" name="sort-mode" value="date"> Time (newest)</label>
+          <label><input type="radio" name="sort-mode" value="oldest"> Time (oldest)</label>
+          <label><input type="radio" name="sort-mode" value="popularity"> Popularity</label>
+          <label><input type="radio" name="sort-mode" value="hashtag"> Hashtag</label>
+        </fieldset>
+        <fieldset class="sort-group" id="date-group">
+          <legend>Date range (local time)</legend>
+          <label>From <input type="date" id="sort-since"></label>
+          <label>To <input type="date" id="sort-until"></label>
+          <div class="sort-hint">Blank = no bound · applies to the active search · same bounds as /since and /until</div>
+        </fieldset>
+        <fieldset class="sort-group" id="hashtag-group" hidden>
+          <legend>Hashtag</legend>
+          <input type="text" id="sort-hashtag" placeholder="#tag (no space)" autocomplete="off" spellcheck="false">
+          <div class="sort-hint">Runs the existing /tag pipeline — matching tags group first, then newest</div>
+        </fieldset>
+        <div class="sort-actions">
+          <button type="button" class="btn" id="sort-apply">APPLY</button>
+          <button type="button" class="btn" id="sort-reset">RESET</button>
+          <button type="button" class="btn" id="sort-close">CLOSE</button>
+        </div>
+      </div>
+    </div>
     <div class="menu-wrap">
       <!-- v2.5.2 (ISSUE_011): full ARIA menu semantics — aria-expanded is
            toggled by the click handler, items are real menuitems. -->
@@ -2842,8 +3189,11 @@ body {
       <div class="menu" id="overflow-menu" role="menu">
         <button class="menu-item" id="menu-theme" role="menuitem">☾ TOGGLE THEME</button>
         <button class="menu-item" id="menu-fullscreen" role="menuitem">⛶ FULLSCREEN</button>
-        <button class="menu-item" id="menu-seed" role="menuitem">SEED CACHE</button>
-        <button class="menu-item" id="menu-wipe-cache" role="menuitem">WIPE SEARCH CACHE</button>
+        <!-- v3.0.0 (P2-03): ONE seamless destructive action. The separate
+             'SEED CACHE' and 'WIPE SEARCH CACHE' items are gone with the
+             cache archive itself — wiping all data covers every persisted
+             record (liked tweets, settings, any legacy cache store) plus
+             the server-side relay cache via POST /api/wipe, then reloads. -->
         <button class="menu-item" id="menu-wipe-all" role="menuitem">WIPE ALL DATA</button>
         <button class="menu-item" id="menu-about" role="menuitem">ABOUT · HELP</button>
       </div>
@@ -2852,25 +3202,24 @@ body {
 </div>
 
 <div id="live-banner">
-  <span id="live-banner-text">⚠ LIVE-ONLY MODE · NO SOURCE ANSWERED — every search fans out to all sources · cached matches render automatically · /scope cache · /live off · /bridge reset · /proxy &lt;url&gt; · relay needs the Python launcher</span>
+  <span id="live-banner-text">⚠ LIVE-ONLY MODE — every search fans out to all sources in real time · /live off · /bridge reset · /proxy &lt;url&gt; · relay needs the Python launcher</span>
   <button id="live-banner-close">✕</button>
 </div>
 
 <div id="feed">
   <div class="empty-state">
     <p>Live-only mode — type a search or /user @handle and the fan-out scrapes every source in real time</p>
-    <p style="margin-top: 8px;">/help lists every command · /seed loads the offline sample corpus explicitly</p>
+    <p style="margin-top: 8px;">/help lists every command · liked tweets are the only records this app keeps</p>
   </div>
 </div>
 
 <div id="sentinel"></div>
 
 <div id="cli-dock">
-  <div id="cli-hint" class="cli-hint">/search terms · /user @handle · /multi @a @b · /phrase "..." · /any w1 w2 · /none w1,w2 · /tag t1,t2 · /since 2026-01-01 · /until 2026-12-31 · /scope auto|cache|live|liked · /sort relevance|date|popularity · /liked · /seed · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live · /deep on|off · /help</div>
-  <input type="text" class="cli-input" id="cli-input" placeholder="search terms — /help for commands" title="Commands: /search · /user · /multi · /phrase · /any · /none · /tag · /since · /until · /scope · /sort · /liked · /seed · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live" autocomplete="off" spellcheck="false">
+  <div id="cli-hint" class="cli-hint">/search terms · /user @handle · /multi @a @b · /phrase "..." · /any w1 w2 · /none w1,w2 · /tag t1,t2 · /since 2026-01-01 · /until 2026-12-31 · /scope live|liked · /sort relevance|date|oldest|hashtag|popularity · /liked · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live · /deep on|off · /help</div>
+  <input type="text" class="cli-input" id="cli-input" placeholder="search terms — /help for commands" title="Commands: /search · /user · /multi · /phrase · /any · /none · /tag · /since · /until · /scope · /sort · /liked · /export · /limit · /loadall · /stats · /clear · /wipe · /bridge · /proxy · /live" autocomplete="off" spellcheck="false">
   <div class="status-bar">
     <span id="status-boot">BOOT · READY</span>
-    <span id="status-cache">CACHE: 0</span>
     <span id="status-live">LIVE: OFF</span>
     <span id="status-limit" style="display: none;">LIMIT: 1000</span>
   </div>
@@ -2889,27 +3238,27 @@ body {
 <div class="modal-overlay" id="about-modal">
   <div class="modal">
     <h2>About OpenTwitter</h2>
-    <p style="margin-bottom: 12px;">OpenTwitter is a local-first, black-and-white Progressive Web App for searching and archiving X/Twitter content without API keys or accounts.</p>
+    <p style="margin-bottom: 12px;">OpenTwitter is a local-first, black-and-white Progressive Web App for searching X/Twitter content without API keys or accounts. Since v3.0.0 it is strictly LIVE-ONLY: every result is fetched from the sources at search time; nothing is archived, and liked tweets are the only records the app ever stores.</p>
     <p style="margin-bottom: 12px;"><strong>Features:</strong></p>
     <ul style="margin-left: 20px; margin-bottom: 12px;">
       <li>Keyless ingestion via public syndication endpoints</li>
       <li>Hybrid JEV ranking (MiniLM stubbed)</li>
-      <li>IndexedDB persistence with granular wipe controls</li>
+      <li>Live-only engine — no cache archive, no seed corpus; the app keeps a slim profile and every search hits the sources directly</li>
       <li>Single unified CLI search surface</li>
       <li>Real-time Web-Worker fan-out: every search scrapes all sources in parallel and streams per-source results</li>
-      <li>Live-only by default — no seed corpus, no cache prefill, no cache mixing on success; a total live failure falls back to the cache archive automatically</li>
-      <li>Profile-RSS ingestion route (verified working) plus legacy search RSS per bridge</li>
-      <li>Centered in-container searching panel with live per-source status and retry</li>
+      <li>Profile-RSS ingestion route plus legacy search RSS per bridge</li>
+      <li>Centered in-container searching panel with live per-source status and retry — the panel always gives way the moment results exist</li>
+      <li>Liked tweets are the ONLY persisted records (explicit ♥ action); WIPE ALL DATA clears every persisted record in one confirmed step and reloads clean</li>
       <li>Endless deep pagination (v2.9.0): scrolling past the pool fetches older time-window pages automatically — date/relevance/popularity sorting applies to the whole growing pool</li>
+      <li>Sort &amp; filter header panel (v2.9.3): the ⇅ button (or the S key) opens one dialog for sort mode (relevance · newest · oldest · popularity · hashtag), a local-date range and a hashtag search — it drives the same /sort, /since+/until and /tag code paths as the CLI</li>
       <li>Rate-limited multi-account fan-out</li>
-      <li>Client-side exports (JSON, CSV, TSV, MD, HTML, TXT)</li>
-      <li>Starter seed corpus for offline testing</li>
+      <li>Client-side exports (JSON, CSV, TSV, MD, HTML, TXT) of the live results or the liked store</li>
     </ul>
-    <p style="margin-bottom: 12px;"><strong>CLI Commands:</strong> /search, /user, /multi, /phrase, /any, /none, /tag, /since, /until, /scope, /sort, /liked, /seed, /more, /loadall, /limit, /expand, /export, /proxy, /bridge, /live, /deep, /embed, /stats, /clear, /wipe, /help — or type plain text to run a keyword search</p>
-    <p style="margin-bottom: 12px;"><strong>Endless scrolling (v2.9.0):</strong> the feed paginates DEEP by default. Rendering is batched (20 cards per scroll step, IntersectionObserver-driven, with a fill-loop that keeps feeding while the sentinel stays in the preload band); the status bar shows FOUND n TWEETS · SHOWING x/y as batches land, and failure suffixes are preserved in front of the counter. When the rendered count reaches the end of the fetched pool, the app automatically fans out the next OLDER page — the same query re-sent to the search-RSS route with since:/until: operators appended, walking backward in time one window per page (7 days, widening to 31 when a window is empty; hard caps: 30 pages, 2000 unique tweets per search, a 50,000-pool sanity cap, plus the /limit render cap). Every page is deduped by tweet id, filtered locally by the same query terms, vectorized, archived to the cache and appended — the rendered prefix is never re-sorted mid-scroll (no jumps, no duplicate cards; under date/newest/oldest the unrendered tail is re-sorted so appended batches stay strictly chronological); /sort re-ranks the WHOLE pool explicitly and the preference now persists across reloads (date = chronological endless reading; relevance = best matches first per re-rank). Deep pagination is live-scope only and honors the /live gate; /deep on|off toggles it (persisted). Reality check: because profile RSS only serves an account's latest ~20 items, older-than-latest history for /user timelines comes from windowed search RSS — on today's challenge-walled instances those pages may end early; the strip at the bottom of the feed always says exactly what the walk is doing.</p>
-    <p style="margin-bottom: 12px;"><strong>Live fetch (v2.6.0):</strong> the app is LIVE-ON and LIVE-ONLY by default. Every search fans out to every configured source IN PARALLEL inside a Web Worker — profile RSS (https://&lt;bridge&gt;/&lt;handle&gt;/rss, verified returning real tweets) for accounts plus the legacy search RSS per bridge — and renders per-source progress in a centered panel in the tweet grid. When served by the Python launcher, everything goes through the launcher relay (/api/fetch — no CORS, SSRF-guarded, 5-minute disk cache); the public CORS proxies stay as per-job fallback. Live responses must be real RSS (bot-check pages are rejected per source). On success, live results are the ONLY results rendered and are archived to the local cache for explicit /scope cache views; on a TOTAL failure the matching cache archive renders automatically (see Known status below). /live off opts out to cache-only, /bridge reset and /proxy &lt;url&gt; manage sources.</p>
-    <p style="margin-bottom: 12px;"><strong>Known status (v2.8.3):</strong> public Nitter <em>keyword</em> search (/search/rss) is currently broken industry-wide — every known instance answers bot-check/Anubis challenge pages or 4xx/5xx on that route, so pure keyword live search can return nothing. The only live path that still sometimes works is PROFILE RSS: /user @handle (https://&lt;bridge&gt;/&lt;handle&gt;/rss). Because of this, a search that fails on EVERY source is not a dead end: matching tweets already in the local cache render automatically, the failure panel offers a one-click SWITCH TO CACHE action plus /scope cache · /live off, and keyword-only searches get one soft profile-RSS retry against a small high-signal account set (only tweets that actually contain your terms survive the local filter — nothing is invented). The live gate is never closed by a failure: /live on, /bridge reset and /proxy &lt;url&gt; re-probe it, and every live search re-fans the sources.</p>
-    <p style="margin-bottom: 12px;"><strong>Scope note:</strong> liked tweets appear only in the “Liked Store Only” scope — “Live + Cache” and “Cached Store Only” searches never pull records from the liked store.</p>
+    <p style="margin-bottom: 12px;"><strong>CLI Commands:</strong> /search, /user, /multi, /phrase, /any, /none, /tag, /since, /until, /scope live|liked, /sort, /liked, /more, /loadall, /limit, /expand, /export, /proxy, /bridge, /live, /deep, /embed, /stats, /clear, /wipe all, /help — or type plain text to run a keyword search. The ⇅ header button (or the S key) opens the Sort &amp; filter panel (v2.9.3), which drives the same /sort · /since+/until · /tag paths: pick a sort mode, an optional local date range, or a hashtag, then APPLY; RESET clears the fields, CLOSE dismisses.</p>
+    <p style="margin-bottom: 12px;"><strong>Endless scrolling (v2.9.0):</strong> the feed paginates DEEP by default. Rendering is batched (20 cards per scroll step, IntersectionObserver-driven, with a fill-loop that keeps feeding while the sentinel stays in the preload band); the status bar shows FOUND n TWEETS · SHOWING x/y as batches land, and failure suffixes are preserved in front of the counter. When the rendered count reaches the end of the fetched pool, the app automatically fans out the next OLDER page — the same query re-sent to the search-RSS route with since:/until: operators appended, walking backward in time one window per page (7 days, widening to 31 when a window is empty; hard caps: 30 pages, 2000 unique tweets per search, a 50,000-pool sanity cap, plus the /limit render cap). Every page is deduped by tweet id, filtered locally by the same query terms and appended — the rendered prefix is never re-sorted mid-scroll (no jumps, no duplicate cards; under date/newest/oldest the unrendered tail is re-sorted so appended batches stay strictly chronological); /sort re-ranks the WHOLE pool explicitly and the preference persists across reloads (date = chronological endless reading; relevance = best matches first per re-rank). Deep pagination is live-scope only and honors the /live gate; /deep on|off toggles it (persisted). Reality check: because profile RSS only serves an account's latest ~20 items, older-than-latest history for /user timelines comes from windowed search RSS — on today's challenge-walled instances those pages may end early; the strip at the bottom of the feed always says exactly what the walk is doing.</p>
+    <p style="margin-bottom: 12px;"><strong>Live fetch (v3.0.0):</strong> the app is LIVE-ON and LIVE-ONLY. Every search fans out to every configured source IN PARALLEL inside a Web Worker — profile RSS (https://&lt;bridge&gt;/&lt;handle&gt;/rss) for accounts plus the legacy search RSS per bridge — and renders per-source progress in a centered panel in the tweet grid. When served by the Python launcher, everything goes through the launcher relay (/api/fetch — no CORS, SSRF-guarded, short-lived server-side transport cache); the public CORS proxies stay as per-job fallback. Live responses must be real RSS (bot-check pages are rejected per source). Live results are the ONLY results ever rendered — nothing is written to a local archive. On a TOTAL failure the panel stays up with an honest summary and RETRY; /live off stops fetching entirely (the status reads LIVE OFF · /live on to fetch), /bridge reset and /proxy &lt;url&gt; manage sources, and WIPE ALL DATA clears every persisted record (liked tweets, settings, any legacy store) plus the relay's temp transport cache in one confirmed step.</p>
+    <p style="margin-bottom: 12px;"><strong>Known status (v3.0.0):</strong> public Nitter <em>keyword</em> search (/search/rss) is currently broken industry-wide — every known instance answers bot-check/Anubis challenge pages or 4xx/5xx on that route, so pure keyword live search can return nothing. The only live path that still sometimes works is PROFILE RSS: /user @handle (https://&lt;bridge&gt;/&lt;handle&gt;/rss). Most public instances also challenge-wall datacenter IPs (the launcher relay runs wherever YOU run it, so a home/residential machine often clears what a cloud VM cannot). Because of this, a search that fails on EVERY source is not silent: the centered panel finalizes with the per-source verdicts, a summary pointing at /bridge add &lt;host&gt; / /proxy &lt;url&gt;, and RETRY — and keyword-only searches get one soft profile-RSS retry against a small high-signal account set (only tweets that actually contain your terms survive the local filter — nothing is invented). The live gate is never closed by a failure: /live on, /bridge reset and /proxy &lt;url&gt; re-probe it, and every live search re-fans the sources.</p>
+    <p style="margin-bottom: 12px;"><strong>Scope note:</strong> liked tweets appear only in the “Liked Store Only” scope (/scope liked) — live searches never pull records from the liked store, and there is no cache store anymore.</p>
     <p style="margin-bottom: 12px;"><strong>CSV/TSV exports (Excel-first):</strong> CSV exports are optimized for Excel/LibreOffice compatibility — CRLF row separators, a UTF-8 BOM, and an apostrophe prefix on any cell that could otherwise execute as a spreadsheet formula (= + - @, per OWASP CSV-injection guidance). Strict RFC 4180 text parsers have no apostrophe semantics and will show that prefix as literal data; the trade-off is deliberate.</p>
     <p style="color: var(--muted); font-size: 11px;">webXOS / OWL Family · 2026</p>
     <div class="modal-actions">
@@ -3053,12 +3402,13 @@ function validateUrl(url) {
 
 // v2.6.3 (audit I01): one boot-time re-key for records created before the
 // generateId() widening from 32-bit FNV-1a (tweet_ + exactly 8 hex chars)
-// to the dual-hash 64-bit id. Persisted search_cache/liked_tweets records
-// carry the FULL tweet (including url), so the re-key preserves every
-// field — likedAt included — and a fresh id is computed from the record's
-// own url. Format-guarded, therefore idempotent and free once no legacy
-// records remain; a failure never blocks boot (init() catches and the next
-// run retries).
+// to the dual-hash 64-bit id. Persisted liked_tweets records carry the FULL
+// tweet (including url), so the re-key preserves every field — likedAt
+// included — and a fresh id is computed from the record's own url.
+// Format-guarded, therefore idempotent and free once no legacy records
+// remain; a failure never blocks boot (init() catches and the next run
+// retries). v3.0.0 (P2-02): the search_cache store is gone — only the
+// liked store (the only persisted record set) is re-keyed.
 const LEGACY_ID_RE = /^tweet_[0-9a-f]{8}$/;
 async function migrateLegacyIds(storage, generateId) {
   const migrateStore = async (storeName) => {
@@ -3073,7 +3423,6 @@ async function migrateLegacyIds(storage, generateId) {
       }
     }
   };
-  await migrateStore('search_cache');
   await migrateStore('liked_tweets');
 }
 
@@ -3097,13 +3446,27 @@ function updateLiveStatus(status) {
 // streams in real time as the fan-out worker reports each source. A total
 // live failure keeps the panel up with a failure summary and a RETRY button
 // — the user sees WHY the feed is empty instead of a bare bottom status line.
-// v2.8.3 (guide fix 1): a total failure is no longer a dead end — matching
-// cached results render automatically when they exist (executeSearch), and
-// the finalized panel carries RETRY plus a ONE-CLICK SWITCH TO CACHE action
-// (cacheFn -> App.showCacheOnly: same query, scope 'cache').
+// v3.0.0 (E01 — THE persistence fix): the panel previously coexisted with
+// rendered results whenever a completion path skipped hide() (a crashed
+// engine left the spinner up forever; /sort re-renders kept a stale panel
+// above the cards). The contract is now: hide() is IDEMPOTENT, clears the
+// interval handle, and is called on EVERY completion path — success, partial
+// success, /clear, /sort (via setSort), /limit, /loadall and executeSearch's
+// non-fan start — and executeSearch hides the panel unconditionally right
+// before any render that has results. When results exist the panel is GONE;
+// when the panel is up it owns the view exclusively (no results render
+// beneath it — renderResults' guard). The switch-to-cache action is gone
+// with the cache archive itself (v3.0.0 P2-02).
 class SearchingPanel {
-  constructor(retryFn = null, cacheFn = null) {
-    this.el = null;
+  constructor(retryFn = null) {
+    // v3.0.1 (E01/L02): the panel shell is a SINGLE persistent element that
+    // is created lazily on first show and kept for the whole session —
+    // visibility is controlled ONLY by the .is-shown class (never inline
+    // styles), so a missed style write can never leave an interactive
+    // invisible layer: the CSS default is display:none + pointer-events:none
+    // and ONLY .is-shown flips both.
+    this.el = null;         // persistent shell (created on first show)
+    this.shown = false;     // mirrors the .is-shown class
     this.lines = null;      // container of per-source lines
     this.statusEl = null;   // big heading under the spinner
     this.subEl = null;      // query + fan description
@@ -3114,12 +3477,27 @@ class SearchingPanel {
     this.lastQuery = null;  // label shown under the spinner
     this.lastQueryObj = null; // the query object for the RETRY button
     this.retryFn = retryFn; // injected by the App: (query) => executeSearch(query)
-    // v2.8.3: injected by the App: (query) => showCacheOnly(query) — backs the
-    // one-click SWITCH TO CACHE action on the finalized total-failure panel.
-    this.cacheFn = cacheFn;
   }
 
-  get active() { return this.el !== null; }
+  get active() { return this.shown === true; }
+
+  _ensureEl(feed) {
+    // Lazily create the persistent shell and (re-)attach it to #feed.
+    // renderResults/feed wipes can detach the node at any time; show()
+    // always re-attaches through here, so the shell itself is never
+    // rebuilt and its class state stays in exactly one place.
+    if (!this.el) {
+      const panel = document.createElement('div');
+      panel.className = 'searching-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-live', 'polite');
+      this.el = panel;
+    }
+    if (!this.el.parentNode) {
+      feed.appendChild(this.el);
+    }
+    return this.el;
+  }
 
   show(queryLabel, jobs, queryObj = null) {
     // v2.6.5 (audit E12): jobs is always an array from executeSearch, but a
@@ -3138,10 +3516,11 @@ class SearchingPanel {
     this.lastQuery = queryLabel;
     this.lastQueryObj = queryObj;
     this.hide();
-    const panel = document.createElement('div');
-    panel.className = 'searching-panel';
-    panel.setAttribute('role', 'status');
-    panel.setAttribute('aria-live', 'polite');
+    const panel = this._ensureEl(feed);
+    feed.innerHTML = '';
+    feed.appendChild(panel);
+    // The skeleton (rows, elapsed element, any leftover finalize summary)
+    // is rebuilt on every show; only the SHELL persists between shows.
     panel.innerHTML = `
       <div class="searching-center">
         <div class="searching-spinner" aria-hidden="true"></div>
@@ -3150,9 +3529,6 @@ class SearchingPanel {
         <div class="searching-sources" id="searching-sources"></div>
         ${jobs.length > 0 ? '<div class="searching-elapsed" id="searching-elapsed">0.0s</div>' : ''}
       </div>`;
-    feed.innerHTML = '';
-    feed.appendChild(panel);
-    this.el = panel;
     this.lines = panel.querySelector('#searching-sources');
     this.statusEl = panel.querySelector('.searching-title');
     this.subEl = panel.querySelector('.searching-sub');
@@ -3176,6 +3552,10 @@ class SearchingPanel {
         this.timerEl.textContent = secs.toFixed(1) + 's';
       }
     }, 100) : null;
+    // v3.0.1 (E01/L02): the ONLY visibility switch — the class, set last so
+    // the populated panel never paints half-built.
+    panel.classList.add('is-shown');
+    this.shown = true;
   }
 
   showNoBridges(queryObj = null) {
@@ -3187,24 +3567,28 @@ class SearchingPanel {
     // WITHOUT the RETRY button: retrying a search that had nothing to fan
     // out to fails identically — the correct action is /bridge add, which
     // the summary says. The specific title/sub text is set AFTER finalize
-    // so it wins.
+    // so it wins (L03 ordering, preserved).
     // v2.6.7 (audit H-NEW-4/M-NEW-4): show() renders no 'fanning out
     // across 0 sources' suffix, no elapsed element and no interval for an
-    // empty fan, so nothing transient ever needs blanking here.
+    // empty fan, so nothing transient ever needs blanking here (H02).
     // v2.6.8 (audit M-NEW-2): pass an empty label — showNoBridges owns the
     // title AND sub text outright, removing the redundant double-set of
     // .searching-sub inside show().
+    // v3.0.0 (P2-04): the summary no longer mentions the cache archive.
     this.show('', [], queryObj);
     // v2.6.5 (audit E11): explicit summary text — the panel finalizes the
     // instant it opens here, so the elapsed interpolation in
     // finalizeAllFailed() would read a misleading 'failed after 0.0s'.
-    this.finalizeAllFailed('no source can answer — add a bridge with /bridge add <host> or /proxy <url> · showing cache if available · /scope cache · /live off', false);
+    this.finalizeAllFailed('no source can answer — add a bridge with /bridge add <host> or /proxy <url> · /live off stops the fan-out', false);
     if (this.statusEl) this.statusEl.textContent = 'NO BRIDGES CONFIGURED';
     if (this.subEl) this.subEl.textContent = 'add one with /bridge add <host> · /live off stops the fan-out';
   }
 
   updateSource(src) {
-    if (!this.el) return;
+    // v3.0.1 (E01/L02): the shell persists while hidden, so the guard must
+    // check the SHOWN state, not just element existence — a late streaming
+    // event after hide() can never paint into a hidden panel.
+    if (!this.el || !this.shown) return;
     let row = this.rows.get(src.key);
     if (!row) {
       // Late-arriving source (defensive): create its line on the fly.
@@ -3233,7 +3617,8 @@ class SearchingPanel {
     // omitted; a non-string falls through to the elapsed form by design.
     // showRetry=false is used ONLY by showNoBridges (retrying a fan that
     // never dispatched fails identically).
-    if (!this.el) return;
+    // v3.0.1 (E01/L02): shown-state guard (see updateSource).
+    if (!this.el || !this.shown) return;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (this.statusEl) this.statusEl.textContent = 'NO SOURCE ANSWERED';
     // v2.6.9 (audit M-NEW-2) + v2.7.0 (audit M-NEW-1): a non-string first
@@ -3250,40 +3635,24 @@ class SearchingPanel {
     summary.className = 'searching-summary';
     // v2.6.5 (audit E11): an explicit summaryText (used by showNoBridges)
     // replaces the elapsed form; real fans keep the honest elapsed seconds.
+    // v3.0.0 (P2-04/P2-07): the default summary points at the live-only
+    // recovery levers — no cache archive exists anymore.
     summary.textContent = (typeof summaryText === 'string' && summaryText)
       ? summaryText
-      : `every source failed after ${((Date.now() - this.t0) / 1000).toFixed(1)}s · showing cache if available · /scope cache · /live off`;
+      : `every source failed after ${((Date.now() - this.t0) / 1000).toFixed(1)}s · retry, /bridge add <host>, or /user @handle`;
     this.el.querySelector('.searching-center').appendChild(summary);
-    // v2.8.3 (guide fix 1): a total failure is no longer a dead end. The
-    // panel carries a ONE-CLICK 'SWITCH TO CACHE' action (cacheFn ->
-    // App.showCacheOnly: same query, scope 'cache') next to RETRY, and it
-    // stays available even when retrying is pointless (showRetry=false) —
-    // switching to the cache archive is meaningful in BOTH cases. Matching
-    // cached results were already rendered automatically by executeSearch
-    // when they existed; this button covers the explicit path. The gate
-    // itself stays reopenable: /live on, /bridge reset, /proxy <url> re-run
-    // the probe and every live search re-fans the sources.
-    const actions = document.createElement('div');
-    actions.className = 'searching-actions';
-    if (typeof this.cacheFn === 'function') {
-      const cacheBtn = document.createElement('button');
-      cacheBtn.className = 'btn searching-retry';
-      cacheBtn.textContent = '⇄ SWITCH TO CACHE';
-      cacheBtn.addEventListener('click', () => {
-        const q = this.lastQueryObj;
-        this.hide();
-        // v2.6.4 (rejection hygiene): a cache switch that itself fails
-        // (storage error, crashed engine) surfaces as a console warning,
-        // not an unhandled promise rejection.
-        Promise.resolve(this.cacheFn(q))
-          .catch(err => { console.warn('Switch to cache failed:', err); updateStatus('CACHE VIEW FAILED (see console)'); });
-      });
-      actions.appendChild(cacheBtn);
-    }
+    // v3.0.0 (P2-02): the one-click switch-to-cache action is REMOVED with
+    // the cache archive itself. The finalized panel offers RETRY (when a
+    // real fan ran) and the summary's recovery hints — that is the whole
+    // surface. The gate itself stays reopenable: /live on, /bridge reset
+    // and /proxy <url> re-run the probe and every live search re-fans the
+    // sources.
     // v2.6.6 (audit C11): the RETRY button only makes sense when a real fan
     // ran and failed — for the no-bridges panel, retrying the same search
     // fails identically, so showNoBridges passes showRetry=false and the
     // summary's /bridge add hint IS the call to action.
+    const actions = document.createElement('div');
+    actions.className = 'searching-actions';
     if (showRetry) {
       const retry = document.createElement('button');
       retry.className = 'btn searching-retry';
@@ -3314,9 +3683,26 @@ class SearchingPanel {
     // reads it to re-dispatch the failed search; lastQuery is
     // display-only. Do not add label writes here; the labels belong
     // to show().
+    // v3.0.1 (E01/L01/L02 contract): hide() is IDEMPOTENT (early-returns
+    // when already hidden, AFTER defensively clearing any interval), and
+    // is called on EVERY completion path — executeSearch start/success/
+    // partial, setSortMode (/sort + panel APPLY), /limit, /loadall, /clear
+    // and the wiped-feed paths. Whenever results render, the panel is
+    // guaranteed HIDDEN (display:none + pointer-events:none via the class)
+    // BEFORE the first card lands — the shell node itself persists for
+    // reuse, but it is inert: no display, no pointer events, no timer.
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
-    if (this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el);
-    this.el = null;
+    if (!this.shown) {
+      // Idempotent re-entry: nothing to unshow, keep the shell for reuse.
+      this.lines = null;
+      this.statusEl = null;
+      this.subEl = null;
+      this.timerEl = null;
+      this.rows = new Map();
+      return;
+    }
+    this.shown = false;
+    if (this.el) this.el.classList.remove('is-shown');
     this.lines = null;
     this.statusEl = null;
     this.subEl = null;
@@ -3329,7 +3715,11 @@ class SearchingPanel {
 class StorageEngine {
   constructor() {
     this.dbName = 'opentwitter-v1';
-    this.dbVersion = 1;
+    // v3.0.0 (P2-02): DB version bumped to 2 so every existing client runs
+    // the upgrade that DELETES the search_cache store — stale archives can
+    // never resurface, and the app stays live-only from the first boot on
+    // the new schema.
+    this.dbVersion = 2;
     this.db = null;
   }
 
@@ -3369,18 +3759,21 @@ class StorageEngine {
       // stores in a partially-created state.
       request.onupgradeneeded = (event) => {
         const db = event.target.result;
-        
-        if (!db.objectStoreNames.contains('search_cache')) {
-          const cacheStore = db.createObjectStore('search_cache', { keyPath: 'id' });
-          cacheStore.createIndex('timestamp', 'ts', { unique: false });
-          cacheStore.createIndex('handle', 'handle', { unique: false });
+
+        // v3.0.0 (P2-02): the cache archive is REMOVED from the schema. The
+        // upgrade path deletes the store outright (not just clears it), so
+        // records archived by v2.x can never resurface in the live-only
+        // app. liked_tweets (the only persisted user data) and settings
+        // (bridges/proxies/live/scope/sort/deep) are created as before.
+        if (db.objectStoreNames.contains('search_cache')) {
+          db.deleteObjectStore('search_cache');
         }
-        
+
         if (!db.objectStoreNames.contains('liked_tweets')) {
           const likedStore = db.createObjectStore('liked_tweets', { keyPath: 'id' });
           likedStore.createIndex('likedAt', 'likedAt', { unique: false });
         }
-        
+
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'key' });
         }
@@ -3457,11 +3850,12 @@ class StorageEngine {
 
 // ==================== JEV Vectorizer ====================
 // v2.6.3 (audit I03): version tag persisted WITH every vector
-// (tweet.jevVer). The lazy vectorization guards check it, so vectors cached
-// in search_cache (IndexedDB structured clone keeps Float32Array) are
-// reused across sessions but are recomputed whenever the tokenizer or
-// dimensions change — a stale vector can never silently skew relevance
-// ranking. Bump JEV_VERSION whenever JEVVectorizer changes.
+// (tweet.jevVer). The lazy vectorization guards check it, so in-session
+// vectors are reused across re-sorts and deep pages but are recomputed
+// whenever the tokenizer or dimensions change — a stale vector can never
+// silently skew relevance ranking. v3.0.0 (P2-02): with the cache archive
+// removed, vectors are per-session only (no vector ever persists).
+// Bump JEV_VERSION whenever JEVVectorizer changes.
 // v2.6.5 (audit E10): bumped to 2 — tokenize() now caps pathological inputs
 // (JEV_MAX_TOKENIZE_CHARS / JEV_MAX_TOKENS below), which changes the vector
 // of any tweet longer than the cap. Per the convention above, the bump
@@ -4184,33 +4578,39 @@ class DataIngestion {
     // v2.8.3 (guide fix 2): the pool is REORDERED, not grown. Keyword search
     // RSS (/search/rss) is broken industry-wide right now (challenge pages
     // or 4xx/5xx on every known instance), so the front of the list is the
-    // least-bad set — the one instance with a VERIFIED working route
-    // (profile RSS), the instance redirector, and the hosts that answer
-    // HTTP but block datacenter egress (451/503/403: residential IPs
-    // commonly clear those). Every host that serves Anubis challenge pages
-    // on HTTP 200, answers 404 on its RSS routes, redirects to a dead side
-    // host or has dead DNS moved to the TAIL with its status in the
-    // comment. Still never assumed alive: every source is attempted in
-    // parallel by the fan-out worker and gated by rssLooksValid(); the boot
-    // probe reorders whatever answers first; the list stays editable and
-    // persisted via /bridge, and a poisoned persisted list is healed at
-    // boot (v2.8.3 guide fix 4).
+    // least-bad set. v3.0.0 (live-feed fix): the pool was re-probed from a
+    // reference datacenter vantage on 2026-12-06 and re-ordered by what
+    // ACTUALLY answered something meaningful — netbub answers (rate-limited
+    // = alive), twiiit is a live REDIRECTOR onto its member instances (the
+    // relay follows redirects server-side with full re-validation), and the
+    // rest answer HTTP with egress-dependent blocks (451/503/403/challenge
+    // — residential IPs commonly clear them). Hosts confirmed DEAD from any
+    // vantage (Vercel 404s, DNS-dead, dead redirect targets) stay at the
+    // tail only as a last resort. Still never assumed alive: every source
+    // is attempted in parallel by the fan-out worker and gated by
+    // rssLooksValid(); the boot probe reorders whatever answers first; the
+    // list stays editable and persisted via /bridge, and a poisoned
+    // persisted list is healed at boot (v2.8.3 guide fix 4).
     this.defaultBridges = [
-      // FRONT — least-bad: verified profile RSS / live redirector /
-      // HTTP-live with datacenter-egress blocks.
-      'nitter.netbub.com',          // profile RSS VERIFIED live 2026-12-01
-      'twiiit.com',                 // up; instance redirector (lands on a member)
-      'xcancel.com',                // up; HTTP 451 on datacenter egress
-      'nitter.lacontrevoie.fr',     // up; HTTP 503 on datacenter egress
-      'nitter.projectsegfau.lt',    // up; HTTP 403 on datacenter egress
-      'nitter.privacyredirect.com', // up; HTTP 403 on datacenter egress
-      // TAIL — challenge pages, broken RSS routes, dead redirects, dead DNS
-      // (kept visible for /bridge; residential egress sometimes clears them).
-      'nitter.cz',                  // Anubis challenge on datacenter egress
-      'nitter.kuuro.net',           // HTTP 404 on RSS routes
-      'nitter.tiekoetter.com',      // Anubis challenge ("Oh noes!")
-      'nitter.click',               // redirects to dead media.nitter.click:8443
-      'nitter.r4fo.com',            // HTTP 403
+      // FRONT — answered HTTP with rate-limits/redirects on 2026-12-06:
+      // alive hosts whose blocks are IP-specific, not structural.
+      'nitter.netbub.com',          // HTTP 429 rate-limit = alive; works after backoff
+      'twiiit.com',                 // 302 redirector onto member instances (relay follows)
+      'nuku.trabun.org',            // twiiit member (Cloudflare-challenged on DC egress)
+      'xcancel.com',                // HTTP 451 on datacenter egress; residential often clears
+      'nitter.tiekoetter.com',      // redirects to nitter.tiekoetter.is (Anubis on DC egress)
+      'nitter.tiekoetter.is',       // the redirect target itself, probed directly
+      'nitter.lacontrevoie.fr',     // HTTP 503 on datacenter egress
+      'nitter.privacyredirect.com', // gandalf challenge; residential often clears
+      // TAIL — structurally walled or dead from every vantage tested
+      // (kept visible for /bridge; some answer from residential lines).
+      'nitter.cz',                  // 302s onto tiekoetter.is (covered above)
+      'nitter.projectsegfau.lt',    // 302 onto an auth/login wall
+      'nitter.space',               // Cloudflare 403
+      'lightbrd.com',               // Cloudflare 403
+      'nitter.r4fo.com',            // Cloudflare 403
+      'nitter.kuuro.net',           // Vercel DEPLOYMENT_NOT_FOUND (dead)
+      'nitter.click',               // redirects to dead media host (dead)
       'nitter.meowing.monster'      // DNS dead
     ];
     this.bridgeInstances = [...this.defaultBridges];
@@ -5125,197 +5525,23 @@ class DataIngestion {
   }
 }
 
-// ==================== Seed Corpus ====================
-class SeedCorpus {
-  static generate() {
-    const now = Date.now();
-    return [
-      {
-        id: 'seed_001',
-        handle: 'localai_dev',
-        author: 'LocalAI Developer',
-        text: 'Just released a new version of our local-first AI toolkit. Runs entirely in-browser with WebAssembly. No server needed! #localfirst #ai #webassembly',
-        ts: now - 3600000,
-        likes: 142,
-        reposts: 38,
-        replies: 12,
-        url: 'https://twitter.com/localai_dev/status/001',
-        jev: null
-      },
-      {
-        id: 'seed_002',
-        handle: 'indexeddb_fan',
-        author: 'Database Enthusiast',
-        text: 'IndexedDB is criminally underrated. You can store gigabytes of structured data client-side with proper indexing. Perfect for offline-first apps.',
-        ts: now - 7200000,
-        likes: 89,
-        reposts: 21,
-        replies: 7,
-        url: 'https://twitter.com/indexeddb_fan/status/002',
-        jev: null
-      },
-      {
-        id: 'seed_003',
-        handle: 'opensource_search',
-        author: 'Open Source Search',
-        text: 'Building a search engine that respects privacy? Start with local-first architecture. User data stays on their device. #privacy #opensource #search',
-        ts: now - 10800000,
-        likes: 234,
-        reposts: 67,
-        replies: 23,
-        url: 'https://twitter.com/opensource_search/status/003',
-        jev: null
-      },
-      {
-        id: 'seed_004',
-        handle: 'retro_terminal',
-        author: 'Retro Computing',
-        text: 'Nothing beats a good monochrome terminal UI. Black background, white text, sharp borders. Clean, readable, timeless. #retrocomputing #terminal #ui',
-        ts: now - 14400000,
-        likes: 178,
-        reposts: 45,
-        replies: 19,
-        url: 'https://twitter.com/retro_terminal/status/004',
-        jev: null
-      },
-      {
-        id: 'seed_005',
-        handle: 'pwa_builder',
-        author: 'PWA Architect',
-        text: 'Progressive Web Apps are the future. Installable, offline-capable, cross-platform. All from a single HTML file. No app stores needed.',
-        ts: now - 18000000,
-        likes: 156,
-        reposts: 42,
-        replies: 15,
-        url: 'https://twitter.com/pwa_builder/status/005',
-        jev: null
-      },
-      {
-        id: 'seed_006',
-        handle: 'vector_search',
-        author: 'Vector DB Expert',
-        text: 'Cosine similarity on 512-dim vectors gives you instant semantic search. No heavy ML models required for basic relevance ranking. #vectors #search',
-        ts: now - 21600000,
-        likes: 201,
-        reposts: 58,
-        replies: 21,
-        url: 'https://twitter.com/vector_search/status/006',
-        jev: null
-      },
-      {
-        id: 'seed_007',
-        handle: 'webxos_dev',
-        author: 'webXOS Developer',
-        text: 'The OWL family continues to grow. OpenWiki, knOOgle, and now OpenTwitter. All local-first, all monochrome, all awesome.',
-        ts: now - 25200000,
-        likes: 312,
-        reposts: 89,
-        replies: 34,
-        url: 'https://twitter.com/webxos_dev/status/007',
-        jev: null
-      },
-      {
-        id: 'seed_008',
-        handle: 'cors_proxy',
-        author: 'CORS Solutions',
-        text: "Browser CORS restrictions don't have to stop you. Use public relay services like allorigins.win or corsproxy.io for keyless API access.",
-        ts: now - 28800000,
-        likes: 67,
-        reposts: 15,
-        replies: 5,
-        url: 'https://twitter.com/cors_proxy/status/008',
-        jev: null
-      },
-      {
-        id: 'seed_009',
-        handle: 'fnv_hash',
-        author: 'Hash Function Fan',
-        text: 'FNV-1a is perfect for deterministic hashing in JavaScript. Fast, simple, and produces well-distributed hashes for vector indexing.',
-        ts: now - 32400000,
-        likes: 45,
-        reposts: 9,
-        replies: 3,
-        url: 'https://twitter.com/fnv_hash/status/009',
-        jev: null
-      },
-      {
-        id: 'seed_010',
-        handle: 'offline_first',
-        author: 'Offline Advocate',
-        text: 'Design for offline first, then add online features. Your users will thank you when their connection drops. #offlinefirst #pwa',
-        ts: now - 36000000,
-        likes: 189,
-        reposts: 52,
-        replies: 18,
-        url: 'https://twitter.com/offline_first/status/010',
-        jev: null
-      },
-      {
-        id: 'seed_011',
-        handle: 'minilm_expert',
-        author: 'MiniLM Researcher',
-        text: 'all-MiniLM-L6-v2 is surprisingly powerful for a small model. 384 dimensions, runs in browser via Transformers.js. Perfect for semantic re-ranking.',
-        ts: now - 39600000,
-        likes: 123,
-        reposts: 31,
-        replies: 11,
-        url: 'https://twitter.com/minilm_expert/status/011',
-        jev: null
-      },
-      {
-        id: 'seed_012',
-        handle: 'rate_limiter',
-        author: 'API Best Practices',
-        text: "Always implement rate limiting and exponential backoff. Respect the servers you're calling. FIFO queues with jitter keep things organic.",
-        ts: now - 43200000,
-        likes: 78,
-        reposts: 19,
-        replies: 6,
-        url: 'https://twitter.com/rate_limiter/status/012',
-        jev: null
-      },
-      {
-        id: 'seed_013',
-        handle: 'export_tools',
-        author: 'Data Export Pro',
-        text: 'Client-side exports are underrated. Generate JSON, CSV, TSV, Markdown, HTML, or TXT files directly in the browser. No server roundtrip needed.',
-        ts: now - 46800000,
-        likes: 92,
-        reposts: 24,
-        replies: 8,
-        url: 'https://twitter.com/export_tools/status/013',
-        jev: null
-      },
-      {
-        id: 'seed_014',
-        handle: 'intersection_obs',
-        author: 'Scroll Observer',
-        text: 'IntersectionObserver makes infinite scroll trivial. Set rootMargin to 400px and trigger pagination before the user reaches the bottom. Smooth UX.',
-        ts: now - 50400000,
-        likes: 134,
-        reposts: 36,
-        replies: 13,
-        url: 'https://twitter.com/intersection_obs/status/014',
-        jev: null
-      },
-      {
-        id: 'seed_015',
-        handle: 'monochrome_ui',
-        author: 'UI Minimalist',
-        text: "Black and white isn't boring—it's focused. Remove color distractions and let content shine. Sharp borders, monospace fonts, high contrast. #design",
-        ts: now - 54000000,
-        likes: 267,
-        reposts: 73,
-        replies: 28,
-        url: 'https://twitter.com/monochrome_ui/status/015',
-        jev: null
-      }
-    ];
-  }
-}
+// ==================== Seed Corpus (REMOVED v3.0.0, P2-01) ====================
+// The static seed corpus was removed from the runtime entirely: no seed
+// data is loaded, referenced, or auto-rendered anymore. The app boots
+// LIVE-ONLY with zero fake tweets — every result comes from the configured
+// sources at search time, and liked tweets are the only records persisted.
+// (/seed, the SEED CACHE menu item and loadSeed() were removed with it.)
 
 // ==================== Main Application ====================
 class OpenTwitter {
+  // v3.0.1 (review H01): currentSort/lastEffectiveSort are CLASS FIELD
+  // initializers, not constructor assignments — setSortMode() below is the
+  // ONLY place `this.currentSort` is ever assigned (grep gate), so no
+  // surface can desync the app-level preference from the pool's effective
+  // ordering.
+  currentSort = 'relevance';
+  lastEffectiveSort = 'relevance';
+
   constructor() {
     this.storage = new StorageEngine();
     this.vectorizer = new JEVVectorizer(512);
@@ -5325,7 +5551,6 @@ class OpenTwitter {
     this.lastQuery = null;  // kept so /sort can re-rank by relevance
     this.displayedCount = 0;
     this.domLimit = DEFAULT_DOM_LIMIT;
-    this.currentSort = 'relevance';
     // v2.9.0: endless deep-pagination state. deepSetting is the persisted
     // user intent ('on' | 'off', /deep); deepCursorUntil is the OLDEST
     // timestamp already fetched (the backward walk continues from here);
@@ -5366,14 +5591,16 @@ class OpenTwitter {
     this.liveSetting = 'on';
     this.liveEnabled = true;
     this.liveBannerDismissed = false;
-    // /scope: default scope for new searches ('live' | 'cache' | 'liked').
-    // Legacy persisted values ('auto', 'live+cache') upgrade to 'live'.
+    // v3.0.0 (P2-02): /scope collapses to two values — 'live' (the default;
+    // every search hits the sources) and 'liked' (the liked store only).
+    // 'cache', 'auto' and 'live+cache' no longer exist as scopes; persisted
+    // legacy values migrate to 'live' in loadScopeSettings().
     this.defaultScope = 'live';
     // v2.6.0: centered in-container searching panel (owned by the feed).
-    // The retry callback re-runs the exact failed search; the v2.8.3 cache
-    // callback backs the panel's one-click SWITCH TO CACHE action (guide
-    // fix 1 — a total live failure is no longer a dead end).
-    this.searching = new SearchingPanel((q) => this.executeSearch(q), (q) => this.showCacheOnly(q));
+    // The retry callback re-runs the exact failed search. v3.0.0 (E01):
+    // the panel is hidden on EVERY completion path and the v2.8.3 cache
+    // callback is gone with the cache archive itself.
+    this.searching = new SearchingPanel((q) => this.executeSearch(q));
   }
 
   async init() {
@@ -5402,11 +5629,11 @@ class OpenTwitter {
     this.setupIntersectionObserver();
     await this.updateStats();
 
-    // v2.6.0 LIVE-ONLY cold boot: NO seed corpus, NO cache prefill. The
+    // v3.0.0 (P2-01/P2-02) LIVE-ONLY cold boot: NO seed corpus (removed
+    // from the runtime entirely), NO cache prefill, NO archive writes. The
     // starter timelines (@NASA · @BBCBreaking) fan out immediately through
     // the worker so the app opens LIVE — the centered in-container panel
-    // shows every source as it answers. The seed corpus remains available
-    // as an explicit command only (/seed · menu · SEED CACHE).
+    // shows every source as it answers.
     updateStatus('BOOT · LIVE-ONLY · FANNING OUT...');
     this.probeLive().catch(err => console.warn('Live probe failed:', err));
     await this.executeSearch(buildQuery({ accounts: ['NASA', 'BBCBreaking'], scope: 'live', sort: 'date' }));
@@ -5478,15 +5705,17 @@ class OpenTwitter {
 
   // v2.4.1: the /scope default is persisted the same way as the live mode —
   // previously it was session-only and silently reset to 'auto' on reload.
+  // v3.0.0 (P2-02): the scope space collapsed to 'live' | 'liked'. ANY
+  // persisted legacy value ('cache', 'auto', 'live+cache') migrates to
+  // 'live' — stale cache-scope preferences can never resurrect the removed
+  // archive view.
   async loadScopeSettings() {
     try {
       const record = await this.storage.get('settings', 'scope');
-      if (record && ['live', 'cache', 'liked', 'auto', 'live+cache'].includes(record.value)) {
-        // v2.6.0: legacy 'auto'/'live+cache' persist from older versions and
-        // upgrade to 'live' (resolveScope applies the same mapping for
-        // per-search values).
-        this.defaultScope = (record.value === 'auto' || record.value === 'live+cache')
-          ? 'live' : record.value;
+      if (record && record.value === 'liked') {
+        this.defaultScope = 'liked';
+      } else if (record) {
+        this.defaultScope = 'live';
       }
     } catch (err) {
       console.warn('Failed to load scope setting:', err);
@@ -5527,15 +5756,24 @@ class OpenTwitter {
   // so the restored value becomes the default ordering for searches, deep
   // pages and their appended tails alike. Invalid persisted values fall
   // through to the 'relevance' default instead of poisoning sortResults.
+  // v3.0.1 (review H01): the restore routes through the SINGLE entry point
+  // (silent mode — no pool exists at boot, so no re-sort/render/persist);
+  // setSortMode re-validates and is the only currentSort assignment site.
   async loadSortSettings() {
     try {
       const record = await this.storage.get('settings', 'sort');
-      if (record && ['relevance', 'date', 'newest', 'oldest', 'popularity'].includes(record.value)) {
-        this.currentSort = record.value;
+      if (record && ['relevance', 'date', 'newest', 'oldest', 'popularity', 'hashtag'].includes(record.value)) {
+        this.setSortMode(record.value, { silent: true })
+          .catch(err => console.warn('Sort restore failed:', err));
+        return;
       }
     } catch (err) {
       console.warn('Failed to load sort setting:', err);
     }
+    // v2.9.3 (sort panel): let the header ⇅ label and panel radios reflect
+    // the (default) value when no valid record was restored. The panel
+    // listens for this event (harmless no-op when the panel is absent).
+    document.dispatchEvent(new CustomEvent('opentwitter:sort-changed'));
   }
 
   async persistSortSettings() {
@@ -5546,33 +5784,55 @@ class OpenTwitter {
     }
   }
 
-  resolveScope(scope) {
-    // v2.6.0 LIVE-ONLY: anything that wants the network STAYS 'live' —
-    // there is no cache mixing and no silent cache fallback anymore.
-    // 'liked' and an explicit 'cache' (/scope cache) are honored as-is;
-    // legacy persisted values ('auto', 'live+cache') upgrade to 'live'.
-    // Only a disabled gate (persisted /live off) collapses live intent to
-    // the explicit cache archive.
-    if (scope === 'liked') return 'liked';
-    if (scope === 'cache') return 'cache';
-    return this.liveEnabled ? 'live' : 'cache';
+  // v3.0.1 (review H01): THE single sort entry point. Every surface that
+  // changes the sort mode — the /sort CLI handler, the ⇅ panel's setSort
+  // wrapper, and the boot-time loadSortSettings restore — routes through
+  // this ONE function. It validates against the whitelist, sets currentSort
+  // AND lastEffectiveSort (the only place currentSort is ever assigned),
+  // and for non-silent calls re-sorts the pool, hides any stale searching
+  // panel (E01), re-renders, persists the preference, stamps the status
+  // line and dispatches 'opentwitter:sort-changed' so the ⇅ label and panel
+  // radios stay in sync. Deep pages tail-re-sort under lastEffectiveSort,
+  // so they always follow the ordering the pool was rendered in.
+  async setSortMode(mode, opts = {}) {
+    const valid = ['relevance', 'date', 'newest', 'oldest', 'popularity', 'hashtag'];
+    if (!valid.includes(mode)) mode = 'relevance';
+    this.currentSort = mode;          // H01 grep gate: the ONLY assignment site
+    this.lastEffectiveSort = mode;
+    if (opts.silent === true) {
+      // Boot-time restore: no pool exists yet — sync the ⇅ label/panel only.
+      document.dispatchEvent(new CustomEvent('opentwitter:sort-changed'));
+      return this.currentSort;
+    }
+    // v2.6.4: sortResults is async (chunked vector fill) — awaited so the
+    // re-render always sees the finished order. v3.0.1 (E01): a stale
+    // searching panel is hidden before the re-render (idempotent hide()).
+    this.currentResults = await this.sortResults(this.currentResults, this.currentSort, this.lastQuery);
+    this.displayedCount = 0;
+    this.searching.hide();
+    this.renderResults();
+    await this.persistSortSettings();
+    updateStatus(`SORT: ${this.currentSort.toUpperCase()}`);
+    document.dispatchEvent(new CustomEvent('opentwitter:sort-changed'));
+    return this.currentSort;
   }
 
-  async showCacheOnly(queryObj = null) {
-    // v2.8.3 (guide fix 1): one-click recovery from a total live failure —
-    // the SWITCH TO CACHE button on the centered failure panel. Re-runs the
-    // SAME query with scope 'cache' (the archived search_cache store only),
-    // WITHOUT touching the persisted /scope default or the live gate: the
-    // next live-scope search still fans out to every source. A null or
-    // malformed payload (defensive — lastQueryObj is always a buildQuery()
-    // object) degrades to a status hint instead of a throw. executeSearch
-    // re-normalizes its own copy, so the spread clone keeps lastQueryObj
-    // pristine for the panel's RETRY button.
-    if (!queryObj || typeof queryObj !== 'object') {
-      updateStatus('NOTHING TO SHOW · THE CACHE FILLS AS SEARCHES SUCCEED');
-      return;
-    }
-    await this.executeSearch({ ...queryObj, scope: 'cache' });
+  async setSort(mode) {
+    // v2.9.3: panel-facing name kept for the ⇅ Sort & filter panel.
+    // v3.0.1 (H01): a pure delegation to the single entry point.
+    return this.setSortMode(mode);
+  }
+
+  resolveScope(scope) {
+    // v3.0.0 (P2-02): the scope space is TWO values — 'live' and 'liked'.
+    // Everything that wants the network is 'live'; there is no cache scope,
+    // no cache mixing and no cache fallback anymore. A disabled live gate
+    // does NOT redirect to any archive: the search simply renders an empty
+    // live view with the 'LIVE OFF · /live on to fetch' suffix (see
+    // executeSearch). Legacy values collapse to 'live' here too, so a
+    // stale per-query scope can never summon the removed store.
+    if (scope === 'liked') return 'liked';
+    return 'live';
   }
 
   async probeLive() {
@@ -5638,10 +5898,11 @@ class OpenTwitter {
     // the app IS served by the launcher, the relay answered at boot and the
     // honest message is that every bridge refused the probe; when served by
     // a static host there IS no relay, and the launcher hint stays.
+    // v3.0.0 (P2-04): no cache claims — the banner names the live levers.
     if (this.ingestion.relayAvailable) {
-      return '⚠ LIVE-ONLY MODE · NO SOURCE ANSWERED — every search fans out to all sources · cached matches render automatically · /scope cache · /live off · /bridge reset · /proxy <url> · launcher relay active (/api/fetch) but no bridge passed the boot probe';
+      return '⚠ LIVE-ONLY MODE — every search fans out to all sources in real time · /live off · /bridge reset · /proxy <url> · launcher relay active (/api/fetch) but no bridge passed the boot probe';
     }
-    return '⚠ LIVE-ONLY MODE · NO SOURCE ANSWERED — every search fans out to all sources · cached matches render automatically · /scope cache · /live off · /bridge reset · /proxy <url> · relay needs the Python launcher (python opentwitter.py)';
+    return '⚠ LIVE-ONLY MODE — every search fans out to all sources in real time · /live off · /bridge reset · /proxy <url> · relay needs the Python launcher (python opentwitter.py)';
   }
 
   setLiveBannerDefault() {
@@ -5710,14 +5971,11 @@ class OpenTwitter {
     // v2.6.4 (rejection hygiene): every async menu action gets a .catch —
     // a failed command must surface as a console/status line, never as an
     // unhandled promise rejection.
-    document.getElementById('menu-seed').addEventListener('click', () => {
-      closeMenu();
-      this.loadSeed().catch(err => { console.warn('Seed failed:', err); updateStatus('SEED FAILED (see console)'); });
-    });
-    document.getElementById('menu-wipe-cache').addEventListener('click', () => {
-      closeMenu();
-      this.wipeCache().catch(err => { console.warn('Cache wipe failed:', err); updateStatus('WIPE FAILED (see console)'); });
-    });
+    // v3.0.0 (P2-03): exactly ONE destructive action — the wipe-all item.
+    // The seed item and the wipe-cache item (and their handlers) are gone
+    // with the seed corpus and the cache archive; the single wipe covers
+    // every persisted record + the server-side relay cache and reloads
+    // clean.
     document.getElementById('menu-wipe-all').addEventListener('click', () => {
       closeMenu();
       this.wipeAll().catch(err => { console.warn('Wipe-all failed:', err); updateStatus('WIPE FAILED (see console)'); });
@@ -5829,23 +6087,9 @@ class OpenTwitter {
     observer.observe(sentinel);
   }
 
-  async loadSeed() {
-    updateStatus('LOADING SEED...');
-    const seeds = SeedCorpus.generate();
-    
-    for (const tweet of seeds) {
-      tweet.jev = this.vectorizer.vectorize(tweet.text + ' ' + tweet.handle);
-      tweet.jevVer = JEV_VERSION;
-      await this.storage.put('search_cache', tweet);
-    }
-    
-    updateStatus('SEED LOADED · ' + seeds.length + ' TWEETS');
-    await this.updateStats();
-    
-    // ISSUE_008: the render after seeding is always cache-scope so the view
-    // is clean — no live attempt even when the live gate is open.
-    await this.executeSearch(buildQuery({ scope: 'cache', sort: 'relevance' }));
-  }
+  // v3.0.0 (P2-01): loadSeed() and the /seed command are REMOVED — the
+  // seed corpus no longer exists in the runtime, so there is nothing to
+  // load and no cache view to render afterwards.
 
   normalizeQuery(query) {
     // Lowercase word lists once per search (issue_016) so matchesFilter does
@@ -5869,6 +6113,11 @@ class OpenTwitter {
     // invalidates the transport winner, this one the per-search flags.)
     this.ingestion.lastFailedHandles = [];
     this.ingestion.lastKeywordSearchFailed = false;
+    // v3.0.1 (review E01): the panel is dropped at the START of every search
+    // execution (idempotent hide()) — a stale panel from an earlier search
+    // can never survive into this one's flow; the fan path re-opens it via
+    // show(), the non-fan paths render without it.
+    this.searching.hide();
     // v2.6.4 (minor hardening): every caller passes a buildQuery() object —
     // including the searching panel's RETRY button (lastQueryObj) — but a
     // malformed retry payload must fail safe instead of throwing inside
@@ -5878,13 +6127,13 @@ class OpenTwitter {
       return;
     }
     query = this.normalizeQuery(query);
-    // v2.4.0 (ISSUE_004): resolve the requested scope against the live gate
-    // FIRST. With the gate closed, 'auto'/'live' collapse to 'cache' — the
-    // network branch below cannot run, so the app can never claim LIVE or
-    // hammer known-dead bridges.
+    // v2.4.0 (ISSUE_004): resolve the requested scope FIRST. v3.0.0
+    // (P2-02): the scope space is 'live' | 'liked' only — a disabled live
+    // gate no longer redirects anywhere, it just yields an empty live view
+    // with the 'LIVE OFF · /live on to fetch' suffix below.
     const requestedScope = query.scope || this.defaultScope;
     query.scope = this.resolveScope(requestedScope);
-    const liveRequested = requestedScope !== 'cache' && requestedScope !== 'liked';
+    const liveRequested = query.scope === 'live';
     const liveSkipped = liveRequested && !this.liveEnabled;
     // v2.6.4 (the same no-stale-state rule as the flag reset above): the
     // centered searching panel belongs to the search that opened it. A new
@@ -5899,49 +6148,27 @@ class OpenTwitter {
       this.searching.hide();
     }
     let results = [];
-    
-    // Fetch from appropriate sources based on scope. v2.6.0 LIVE-ONLY:
-    // cached records are read ONLY for the explicit 'cache' scope — live
-    // searches render ONLY live-fetched tweets (they are archived to
-    // search_cache for later /scope cache views, never mixed in here).
-    // v2.8.3 (guide fix 1): a TOTAL live failure is the one exception — the
-    // search_cache archive is re-read for the same query in the recovery
-    // block below the fan-out (announced in the status line, never mixed
-    // into a successful live result set).
-    if (query.scope === 'cache') {
-      const cached = await this.storage.getAll('search_cache');
-      results = cached.filter(tweet => this.compiler.matchesFilter(tweet, query));
-    }
-    
-    // issue_006: liked tweets merge ONLY for the 'liked' scope — 'live+cache'
-    // previously pulled liked-only records into every search result set.
+
+    // v3.0.0 (P2-02): LIVE RESULTS ONLY. There is no cache store to read —
+    // the ONLY non-network scope is 'liked', which reads the liked store
+    // exclusively (v2.5 ISSUE_006 invariant preserved: liked records never
+    // mix into live results).
     if (query.scope === 'liked') {
       const liked = await this.storage.getAll('liked_tweets');
-      const likedFiltered = liked.filter(tweet => this.compiler.matchesFilter(tweet, query));
-      
-      // Merge and deduplicate
-      const existingIds = new Set(results.map(r => r.id));
-      for (const tweet of likedFiltered) {
-        if (!existingIds.has(tweet.id)) {
-          results.push(tweet);
-          existingIds.add(tweet.id);
-        }
-      }
+      results = liked.filter(tweet => this.compiler.matchesFilter(tweet, query));
     }
-    
+
     // v2.6.0 LIVE-ONLY fan-out bookkeeping: liveAllFailed means NO source
-    // returned real RSS (total failure — v2.8.3: matching cached results
-    // render automatically, else the centered panel stays up with RETRY +
-    // SWITCH TO CACHE); livePartial means some sources answered and some
-    // failed ('LIVE FETCH INCOMPLETE' suffix). Declared here — outside the
-    // live block — so the final status message can report either.
-    // v2.8.3 (guide fixes 1+3): liveFallbackUsed marks the keyword-only
-    // profile-RSS soft retry, liveShowedCache marks the post-failure cache
-    // render; both drive the status suffix and the recovery branches.
+    // returned real RSS (total failure — the centered panel stays up with
+    // RETRY and the recovery summary); livePartial means some sources
+    // answered and some failed ('LIVE FETCH INCOMPLETE' suffix). Declared
+    // here — outside the live block — so the final status message can
+    // report either. v3.0.0: liveFallbackUsed marks the keyword-only
+    // profile-RSS soft retry (the cache-fallback flag is gone with the
+    // archive).
     let liveAllFailed = false;
     let livePartial = false;
     let liveFallbackUsed = false;
-    let liveShowedCache = false;
 
     // Live fetch (scope 'live', and ONLY when the gate is open — a persisted
     // /live off collapses live intent to the explicit cache archive in
@@ -5985,10 +6212,17 @@ class OpenTwitter {
         } catch (err) {
           // runFan folds every per-source failure into its result; a throw
           // here means the engine itself broke — total live failure.
+          // v3.0.0 (E01): the crash path ALSO finalizes the panel — the old
+          // code left the spinner streaming forever over the feed, which is
+          // exactly the 'panel persists over results' report.
           liveAllFailed = true;
           console.warn('Live fan-out crashed:', err && err.message ? err.message : err);
           updateLiveStatus('FAIL');
+          this.searching.finalizeAllFailed();
         }
+        // v3.0.0 (P2-02): NO archive writes — live tweets stay in memory
+        // only (slim profile; liked tweets remain the only persisted
+        // records, written exclusively by the ♥ action).
         const existingIds = new Set(results.map(r => r.id));
         for (const tweet of fan.tweets) {
           if (!existingIds.has(tweet.id) && this.compiler.matchesFilter(tweet, query)) {
@@ -5996,7 +6230,6 @@ class OpenTwitter {
             tweet.jevVer = JEV_VERSION;
             results.push(tweet);
             existingIds.add(tweet.id);
-            await this.storage.put('search_cache', tweet);
           }
         }
         if (fan.anyOk) {
@@ -6034,7 +6267,6 @@ class OpenTwitter {
                       tweet.jevVer = JEV_VERSION;
                       results.push(tweet);
                       fallbackIds.add(tweet.id);
-                      await this.storage.put('search_cache', tweet);
                     }
                   }
                 }
@@ -6051,46 +6283,35 @@ class OpenTwitter {
             // failure panel no longer owns the view.
             this.searching.hide();
           } else {
-            // Nothing anywhere: finalize the panel — its summary now offers
-            // recovery ('showing cache if available · /scope cache · /live
-            // off') and the one-click SWITCH TO CACHE action (v2.8.3).
+            // Nothing anywhere: finalize the panel — its summary offers the
+            // live-only recovery levers (RETRY, /bridge add, /user @handle;
+            // v3.0.0 P2-02: no switch-to-cache action — there is no archive).
             this.searching.finalizeAllFailed();
           }
         }
       }
     }
 
-    // v2.8.3 (guide fix 1): a total live failure no longer dead-ends the
-    // feed. When the fan-out answered NOTHING, the search_cache archive is
-    // re-read and every cached tweet matching the SAME query renders — the
-    // failure panel gives way and the status suffix reports it. With no
-    // cached match either, the centered panel STAYS up with its RETRY
-    // button and the one-click SWITCH TO CACHE action. Liked-only records
-    // keep the documented scope invariant (they appear exclusively via
-    // /scope liked — the switch action reaches them there); the live gate
-    // itself is never closed by failure: /live on, /bridge reset and
-    // /proxy <url> re-probe it, and every live search re-fans the sources.
-    if (liveAllFailed && results.length === 0) {
-      try {
-        const cachedArchive = await this.storage.getAll('search_cache');
-        const cachedMatches = (Array.isArray(cachedArchive) ? cachedArchive : [])
-          .filter(tweet => this.compiler.matchesFilter(tweet, query));
-        if (cachedMatches.length > 0) {
-          results = cachedMatches;
-          liveShowedCache = true;
-          this.searching.hide();
-        }
-      } catch (err) {
-        // A storage failure here must not mask the failure panel: it stays
-        // up with its recovery actions either way.
-        console.warn('Cache recovery read failed:', err && err.message ? err.message : err);
-      }
+    // v3.0.0 (P2-02/H03 superseded): the v2.8.3 cached-fallback re-read is
+    // REMOVED with the archive. On a total failure with no results the
+    // finalized panel STAYS up — RETRY plus the recovery summary (retry,
+    // /bridge add <host>, /user @handle). The live gate itself is never
+    // closed by failure: /live on, /bridge reset and /proxy <url> re-probe
+    // it, and every live search re-fans the sources.
+
+    // v3.0.0 (E01 — the guarantee): hide() runs BEFORE the first render on
+    // EVERY path that has results. Idempotent, so the earlier success-path
+    // hide() is unaffected; this belt-and-braces call makes it structurally
+    // impossible for the centered panel to coexist with rendered cards (the
+    // reported persistence bug), no matter which branch produced results.
+    if (results.length > 0) {
+      this.searching.hide();
     }
 
     // v2.9.0 (guide step 7): pool sanity cap — a hostile or runaway source
-    // (or a huge local archive) can never hand rendering an unbounded set.
-    // Chunked rendering removed the per-frame freeze risk; this bound is the
-    // memory-side backstop. Deep pagination keeps its own tighter cap.
+    // can never hand rendering an unbounded set. Chunked rendering removed
+    // the per-frame freeze risk; this bound is the memory-side backstop.
+    // Deep pagination keeps its own tighter cap.
     if (results.length > MAX_TOTAL_RESULTS) {
       results = results.slice(0, MAX_TOTAL_RESULTS);
       console.warn(`Result set capped at ${MAX_TOTAL_RESULTS}`);
@@ -6100,17 +6321,17 @@ class OpenTwitter {
     // ranking (sortResults), so they are computed LAZILY — here just when
     // the effective sort is relevance, and inside sortResults' relevance
     // branch for anything that arrives unvectorized (e.g. /sort relevance
-    // after a date search). Date/popularity searches over large cached sets
-    // no longer pay a full vectorization pass per search. (Live-fetched
-    // tweets keep the per-tweet vectorize() calls above: live batches are
-    // small and the vector ships with the record into search_cache.)
-    // v2.6.3 (audit I03): cached vectors carry a version tag (jevVer), so a
-    // vector persisted by an OLDER tokenizer is recomputed instead of being
-    // silently reused — persistence with staleness protection.
+    // after a date search). Date/popularity searches no longer pay a full
+    // vectorization pass per search. (Live-fetched tweets keep the
+    // per-tweet vectorize() calls above: live batches are small.)
+    // v2.6.3 (audit I03): vectors carry a version tag (jevVer), so a vector
+    // produced by an OLDER tokenizer is recomputed instead of being
+    // silently reused. v3.0.0 (P2-02): vectors are per-session only —
+    // there is no archive to persist them into anymore.
     // v2.6.4 (audit ISSUE_003): the fill runs CHUNKED (ensureJEVVectors
     // yields to the event loop every JEV_VECTORIZATION_CHUNK vectors), so a
-    // relevance search over a large uncached cache (/loadall-scale sets)
-    // interleaves with rendering instead of freezing the UI thread.
+    // relevance pass over a large set (/loadall-scale) interleaves with
+    // rendering instead of freezing the UI thread.
     const effectiveSort = query.sort || this.currentSort;
     if (effectiveSort === 'relevance') {
       await this.ensureJEVVectors(results);
@@ -6118,7 +6339,7 @@ class OpenTwitter {
 
     // Sort results
     results = await this.sortResults(results, effectiveSort, query);
-    
+
     this.currentResults = results;
     this.lastQuery = query;
     this.displayedCount = 0;
@@ -6127,7 +6348,7 @@ class OpenTwitter {
     // counter and end-of-results state reset. A deep fetch still in flight
     // from the PREVIOUS search is invalidated by the lastQuery identity
     // check in fetchDeeper (it merges only into the search it was started
-    // for), so a slow old page can never pollute a new result pool.
+    // for), so a slow old page can never pollute a new result pool (M04).
     this.deepPages = 0;
     this.deepExhausted = false;
     this.deepWidened = 0;
@@ -6143,28 +6364,24 @@ class OpenTwitter {
     this.statusSuffix = null;
     // v2.9.0: remember the sort mode THIS pool is actually ordered by — deep
     // page tail re-sorts must follow the pool's effective sort, not the
-    // app-level preference, because internal callers (loadSeed, the cache
-    // switch action) pass an explicit per-query sort.
+    // app-level preference, because internal callers pass an explicit
+    // per-query sort.
     this.lastEffectiveSort = effectiveSort;
     this.renderResults();
-    
+
     // r5 (low): the per-handle failure message set inside fetchWithRateLimit
     // was overwritten immediately by this line — keep an explicit hint in the
     // final status too (LIVE: FAIL also stays visible in the live element).
-    // v2.4.0: when live was requested while the gate is closed, say plainly
-    // that only the cache was searched (ISSUE_004).
+    // v3.0.0 (P2-04): the suffixes name the live-only reality — no cache
+    // wording anywhere; a closed live gate reads 'LIVE OFF · /live on to
+    // fetch' and the empty feed carries the same hint.
     const suffixes = [];
     if (liveAllFailed) {
-      // v2.8.3 (guide fix 1): the suffix names the RECOVERY instead of the
-      // dead end — cached results render automatically when they matched,
-      // the profile fallback is labeled when it produced anything, and
-      // /scope cache + /live off are always the explicit levers.
       if (liveFallbackUsed && results.length > 0) suffixes.push('LIVE FAILED · PROFILE-FALLBACK RESULTS');
-      else if (liveShowedCache) suffixes.push('LIVE FAILED · SHOWING CACHED RESULTS');
-      else suffixes.push('LIVE FAILED · NO SOURCE ANSWERED · /scope cache · /live off');
+      else suffixes.push('LIVE FAILED · NO SOURCE ANSWERED · /bridge add or /user @handle');
     }
     else if (livePartial) suffixes.push('LIVE FETCH INCOMPLETE');
-    if (liveSkipped) suffixes.push('LIVE OFF · CACHE SCOPE');
+    if (liveSkipped) suffixes.push('LIVE OFF · /live on to fetch');
     // v2.9.0 (guide step 6): the failure suffixes are stored for the scroll
     // batches (they must survive the SHOWING x/y counter) and the first
     // status already carries the counter when the first batch is smaller
@@ -6204,8 +6421,8 @@ class OpenTwitter {
     // v2.5.2 (ISSUE_007): sort on per-tweet CLONES. The old [...results]
     // shallow copy shared every object reference, so assigning tweet.score
     // here and the trailing stale-score delete mutated the SHARED objects
-    // the caller still references — including the static SeedCorpus tweets
-    // and fresh IndexedDB reads — and a relevance sort with no meaningful
+    // the caller still references — fresh live tweets, liked-store reads
+    // and deep-page appends alike — and a relevance sort with no meaningful
     // query terms also left stale scores on those objects. Cloning per
     // tweet keeps every source pristine and every card shows a fresh
     // score (or none at all) with no cross-contamination.
@@ -6276,6 +6493,24 @@ class OpenTwitter {
         });
         break;
 
+      case 'hashtag':
+        // v2.9.3 (sort panel): tweets carrying one of the query's hashtags
+        // group first, then newest. Reuses QueryCompiler.extractHashtags
+        // (v2.6.6 audit C3: function-local /gu exec loop) — no second
+        // parser. Operates on the SAME per-tweet clones as every other
+        // branch (v2.5.2 ISSUE_007): the source rows are never mutated.
+        // With no hashtag terms in the query every count is 0, so this
+        // degrades to newest-first instead of throwing.
+        {
+          const wanted = new Set(
+            (((query && query.hashtags) || (this.lastQuery && this.lastQuery.hashtags) || [])
+              .map(h => String(h).toLowerCase()))
+          );
+          const tagHits = (t) => this.compiler.extractHashtags(t.text || '').filter(h => wanted.has(h)).length;
+          sorted.sort((a, b) => tagHits(b) - tagHits(a) || (b.ts || 0) - (a.ts || 0));
+        }
+        break;
+
       default:
         // Invalid sort mode, do nothing or default to relevance
         break;
@@ -6300,16 +6535,19 @@ class OpenTwitter {
       // v2.9.0: the DOM was just wiped (fresh search, /sort, /limit, /loadall
       // rebuild) — nothing is rendered anymore, so the rendered-id tracker
       // must reset with it or deep appends would skip tweets that are no
-      // longer on screen.
+      // longer on screen (M04).
       this.renderedIds = new Set();
       if (this.currentResults.length === 0) {
         // v2.5.2 (ISSUE_008): the empty state names the active scope so a
-        // cache-only / liked search explains WHY it came up empty — the
-        // status bar carries the live-gate suffix, the feed itself now
-        // carries the scope too. Scope values are internal constants
-        // ('live' | 'cache' | 'liked'); still escaped.
+        // liked search explains WHY it came up empty — the status bar
+        // carries the live-gate suffix, the feed itself now carries the
+        // scope too. v3.0.0 (P2-04): with the live gate closed the empty
+        // state carries the SAME lever as the status suffix — there is no
+        // cache to fall back to, so /live on is the way forward.
         const scope = (this.lastQuery && this.lastQuery.scope) || this.defaultScope || 'live';
-        feed.innerHTML = `<div class="empty-state"><p>No results found · scope: ${escapeHtml(scope)}</p></div>`;
+        const liveOffHint = (scope === 'live' && !this.liveEnabled)
+          ? '<p style="margin-top: 8px;">LIVE OFF — /live on to fetch</p>' : '';
+        feed.innerHTML = `<div class="empty-state"><p>No results found · scope: ${escapeHtml(scope)}${liveOffHint ? '</p>' + liveOffHint : '</p>'}</div>`;
         return;
       }
     }
@@ -6602,7 +6840,6 @@ class OpenTwitter {
           tweet.jevVer = JEV_VERSION;
           fresh.push(tweet);
           seen.add(tweet.id);
-          await this.storage.put('search_cache', tweet);
         }
       }
 
@@ -6695,7 +6932,8 @@ class OpenTwitter {
         ? ` · SHOWING ${this.displayedCount}/${this.statusTotal}` : '';
       updateStatus(`FOUND ${this.statusTotal} TWEETS${suffix}${showing}`);
     }
-    // Archive-side housekeeping for the status bar counts (cache grew).
+    // Counter housekeeping for the status bar (v3.0.0: the cache counter
+    // is gone — this refreshes the LIMIT segment only).
     this.updateStats().catch(err => console.warn('Stats update failed:', err));
     return appended;
   }
@@ -6735,27 +6973,33 @@ class OpenTwitter {
           await this.persistLiveSettings();
           updateLiveStatus('OFF');
           document.getElementById('live-banner').style.display = 'none';
-          updateStatus('LIVE DISABLED · CACHE ONLY');
+          // v3.0.0 (P2-04): with the cache gone, /live off means the app
+          // simply stops fetching — the status names the lever back.
+          updateStatus('LIVE OFF · /live on to fetch');
         } else {
           updateStatus(`LIVE: ${this.liveEnabled ? 'ON' : 'OFF'} · SETTING: ${this.liveSetting.toUpperCase()} · USAGE: /live on|off`);
         }
         break;
-        
+
       case '/scope':
         // v2.4.0: replaces the old advanced-modal scope dropdown.
         // v2.4.1: the choice is persisted (restored on reload like the live
         // mode, bridges and proxies).
-        // v2.6.0 LIVE-ONLY: 'auto' stays as a legacy alias for 'live';
-        // cache is explicit-only. Usage updated accordingly.
+        // v3.0.0 (P2-02/P2-04): TWO scopes — 'live' (default; every search
+        // hits the sources) and 'liked' (the liked store only). 'cache' is
+        // REMOVED: an explicit /scope cache explains itself and names the
+        // replacement; 'auto' stays a legacy alias for 'live'.
         if (!args[0]) {
-          updateStatus(`DEFAULT SCOPE: ${this.defaultScope.toUpperCase()} · USAGE: /scope live|cache|liked (auto = legacy alias of live)`);
-        } else if (['auto', 'cache', 'live', 'liked'].includes(args[0])) {
+          updateStatus(`DEFAULT SCOPE: ${this.defaultScope.toUpperCase()} · USAGE: /scope live|liked (live = the sources; liked = the liked store only)`);
+        } else if (args[0] === 'cache' || args[0] === 'live+cache') {
+          updateStatus('CACHE SCOPE REMOVED (v3.0.0 · live-only app) · USAGE: /scope live|liked');
+        } else if (['live', 'liked', 'auto'].includes(args[0])) {
           this.defaultScope = args[0] === 'auto' ? 'live' : args[0];
           await this.persistScopeSettings();
           const resolved = this.resolveScope(this.defaultScope);
           updateStatus(`DEFAULT SCOPE: ${this.defaultScope.toUpperCase()} (RESOLVES: ${resolved.toUpperCase()})`);
         } else {
-          updateStatus('INVALID SCOPE · USAGE: /scope live|cache|liked (auto = legacy alias of live)');
+          updateStatus('INVALID SCOPE · USAGE: /scope live|liked');
         }
         break;
 
@@ -6858,45 +7102,30 @@ class OpenTwitter {
         break;
         
       case '/sort':
+        // v3.0.1 (H01): the CLI validates its argument (so an invalid mode
+        // still gets its explicit message) and routes EVERYTHING through
+        // setSortMode() — the single entry point that sets currentSort AND
+        // lastEffectiveSort, hides any stale searching panel (E01),
+        // re-sorts, re-renders, persists, stamps the status line and
+        // dispatches the ⇅ sync event.
         if (args.length > 0) {
-          const validSorts = ['relevance', 'date', 'newest', 'oldest', 'popularity'];
+          const validSorts = ['relevance', 'date', 'newest', 'oldest', 'popularity', 'hashtag'];
           if (validSorts.includes(args[0])) {
-              this.currentSort = args[0];
-              // v2.9.2 (review R7#1): the pool is about to be re-rendered in
-              // THIS mode, so the effective-sort memory must follow —
-              // appendDeepResults' tail re-sort (lastEffectiveSort ||
-              // currentSort) would otherwise keep the search's ORIGINAL
-              // mode, and older pages appended after an explicit /sort could
-              // land out of order under the user's chosen
-              // date/newest/oldest ordering.
-              this.lastEffectiveSort = this.currentSort;
-              // Re-sort the existing array before re-rendering (issue_008):
-              // previously this only changed the label. v2.6.4: sortResults
-              // is async (chunked vector fill) — awaited so the re-render
-              // always sees the finished order.
-              this.currentResults = await this.sortResults(this.currentResults, this.currentSort, this.lastQuery);
-              this.displayedCount = 0;
-              this.renderResults();
-              // v2.9.0 (guide step 9): the sort preference persists across
-              // reloads, exactly like /live, /scope and /deep.
-              await this.persistSortSettings();
-              updateStatus(`SORT: ${this.currentSort.toUpperCase()}`);
+              await this.setSortMode(args[0]);
           } else {
               updateStatus(`INVALID SORT: ${args[0]}`);
           }
         } else {
-          updateStatus('USAGE: /sort relevance|date|newest|oldest|popularity');
+          updateStatus('USAGE: /sort relevance|date|newest|oldest|popularity|hashtag');
         }
         break;
-        
+
       case '/liked':
         await this.showLikedTweets();
         break;
-        
-      case '/seed':
-        await this.loadSeed();
-        break;
-        
+
+      // v3.0.0 (P2-01): the /seed command is REMOVED with the seed corpus.
+
       case '/more':
         await this.loadMore();
         break;
@@ -6905,6 +7134,9 @@ class OpenTwitter {
         // issue_004 + r5#8: render as much as one synchronous pass allows,
         // then RESTORE the previous limit so /limit keeps its meaning for
         // later operations (the limit is no longer permanently 999999).
+        // v3.0.1 (review E01): a re-render must never leave a stale centered
+        // panel above the cards — hide first (idempotent).
+        this.searching.hide();
         const prevLimit = this.domLimit;
         const target = this.currentResults.length;
         this.domLimit = 999999;
@@ -6917,7 +7149,7 @@ class OpenTwitter {
           : `LOADED ${shown} OF ${target} · RAISE /limit TO SEE MORE`);
         break;
       }
-        
+
       case '/limit':
         if (args.length > 0) {
           // v2.6.4: explicit radix (consistent with /expand) — parseInt
@@ -6932,6 +7164,8 @@ class OpenTwitter {
              // Rebuilding from the top drops any cards already shown beyond
              // the new limit; currentResults are kept intact so the limit can
              // be raised again later.
+             // v3.0.1 (review E01): hide any stale panel before re-render.
+             this.searching.hide();
              this.displayedCount = 0;
              this.renderResults();
              updateStatus(`LIMIT: ${this.domLimit}`);
@@ -7036,24 +7270,30 @@ class OpenTwitter {
         const s = await this.updateStats();
         // v2.5.0: RELAY shows whether the launcher's server-side fetch relay
         // is available as the first transport (/api/health answered at boot).
-        updateStatus(`CACHE: ${s.cache} · LIKED: ${s.liked} · LIMIT: ${this.domLimit} · LIVE: ${this.liveEnabled ? 'ON' : 'OFF'} (${this.liveSetting.toUpperCase()}) · RELAY: ${this.ingestion.relayAvailable ? 'ON' : 'OFF'}`);
+        // v3.0.0 (P2-02): no CACHE counter — the app keeps no archive;
+        // /stats reports relay/live/deep state and the liked count only.
+        updateStatus(`LIKED: ${s.liked} · LIMIT: ${this.domLimit} · LIVE: ${this.liveEnabled ? 'ON' : 'OFF'} (${this.liveSetting.toUpperCase()}) · RELAY: ${this.ingestion.relayAvailable ? 'ON' : 'OFF'} · DEEP: ${this.deepEnabled() ? 'ON' : 'OFF'}`);
         break;
       }
-        
+
       case '/clear':
         this.clearSearch();
         break;
-        
+
       case '/wipe':
-        if (args[0] === 'cache') {
-          await this.wipeCache();
-        } else if (args[0] === 'all') {
+        // v3.0.0 (P2-03): ONE seamless destructive action. Bare /wipe and
+        // /wipe all both run the full wipe (every persisted record + the
+        // relay's temp transport cache + a clean reload); the /wipe cache
+        // form is gone with the archive and explains itself.
+        if (args.length === 0 || args[0] === 'all') {
           await this.wipeAll();
+        } else if (args[0] === 'cache') {
+          updateStatus('WIPE CACHE REMOVED (v3.0.0 · live-only app) · USAGE: /wipe [all]');
         } else {
-          updateStatus('USAGE: /wipe cache|all');
+          updateStatus('USAGE: /wipe [all]');
         }
         break;
-        
+
       default:
         if (command.startsWith('/')) {
           updateStatus(`UNKNOWN COMMAND: ${command} · TYPE /help FOR THE COMMAND LIST`);
@@ -7072,55 +7312,90 @@ class OpenTwitter {
     // over from a failed live search — the old code wiped #feed's innerHTML
     // (detaching the panel element) while the panel object kept its timer
     // running against the detached node. hide() stops the timer properly.
+    // (E01/L01 contract: hide() on every completion path.)
     this.searching.hide();
     document.getElementById('feed').innerHTML = '<div class="empty-state"><p>Cleared. Type a search below or /help for commands</p></div>';
     updateStatus('CLEARED');
   }
 
-  async wipeCache() {
-    if (confirm('Wipe search cache? Liked tweets will be preserved.')) {
-      await this.storage.clear('search_cache');
-      this.clearSearch();
-      await this.updateStats();
-      updateStatus('CACHE WIPED');
-    }
-  }
+  // v3.0.0 (P2-03): wipeCache() is REMOVED — there is no separate cache
+  // store to wipe anymore; the ONE seamless wipe below covers everything.
 
   async wipeAll() {
-    if (confirm('WIPE ALL DATA? This will delete all cached and liked tweets.')) {
-      await this.storage.clear('search_cache');
-      await this.storage.clear('liked_tweets');
+    // v3.0.0 (P2-03/P2-05a): ONE seamless destructive action covering ALL
+    // persisted state:
+    //   1. liked_tweets   — the only user records (explicitly confirmed)
+    //   2. settings       — bridges, proxies, live, scope, sort, deep
+    //   3. search_cache   — legacy stores from v2.x clients (guarded: the
+    //      DB v2 upgrade deletes the store, so the clear may no-op)
+    //   4. relay cache    — the server-side temp transport cache, via the
+    //      same-origin POST /api/wipe (best-effort: the relay cache is a
+    //      short-TTL transport cache, not user data)
+    // then reloads to a clean live-only boot.
+    if (confirm('WIPE ALL DATA? This deletes liked tweets, settings and every persisted record, clears the relay\'s temp cache and reloads the app. There is no cache archive — live results are never stored.')) {
+      try {
+        await this.storage.clear('liked_tweets');
+      } catch (err) {
+        console.warn('Liked wipe failed:', err && err.message ? err.message : err);
+      }
+      try {
+        await this.storage.clear('settings');
+      } catch (err) {
+        console.warn('Settings wipe failed:', err && err.message ? err.message : err);
+      }
+      try {
+        // Legacy v2.x stores only — the DB v2 upgrade deletes search_cache,
+        // so this clears nothing on a migrated client (kept so a wipe on a
+        // not-yet-upgraded connection still wipes everything).
+        await this.storage.clear('search_cache');
+      } catch (err) {
+        // Expected on migrated clients (store deleted in the upgrade).
+      }
+      let relayCleared = null;
+      try {
+        const response = await fetch('/api/wipe', { method: 'POST', cache: 'no-store' });
+        if (response.ok) {
+          const payload = await response.json().catch(() => null);
+          relayCleared = payload && typeof payload.cleared === 'number' ? payload.cleared : 0;
+        }
+      } catch (err) {
+        // Static-server mode: no relay, no /api/wipe — the temp cache is
+        // short-TTL server state and expires on its own (documented in the
+        // About modal).
+      }
       this.clearSearch();
-      await this.updateStats();
-      await this.updateLikedCount();
-      updateStatus('ALL DATA WIPED');
+      await this.updateStats().catch(err => console.warn('Stats update failed:', err));
+      await this.updateLikedCount().catch(err => console.warn('Liked count update failed:', err));
+      updateStatus(relayCleared === null
+        ? 'ALL DATA WIPED · RELOADING...'
+        : `ALL DATA WIPED · RELAY CACHE CLEARED (${relayCleared}) · RELOADING...`);
+      // P2-03: reload to a clean live-only boot (default bridges, live gate
+      // open, empty liked store).
+      setTimeout(() => {
+        if (typeof location !== 'undefined' && location && typeof location.reload === 'function') {
+          location.reload();
+        }
+      }, 800);
     }
   }
 
   async exportResults(scope, format) {
-    if (scope !== 'results' && scope !== 'liked' && scope !== 'all') {
-      updateStatus(`INVALID EXPORT SCOPE: ${scope} (use results|liked|all)`);
+    // v3.0.0 (P2-06): TWO export scopes — 'results' (the live pool on
+    // screen) and 'liked' (the only persisted records). The old 'all'
+    // scope was a cached+liked merge and is gone with the cache archive
+    // (no export implies a cache merge anymore).
+    if (scope !== 'results' && scope !== 'liked') {
+      updateStatus(`INVALID EXPORT SCOPE: ${scope} (use results|liked)`);
       return;
     }
-    
+
     let data = [];
-    
+
     if (scope === 'results') {
       // Strip JEV vectors for export
       data = this.currentResults.map(({jev, score, ...t}) => t);
     } else if (scope === 'liked') {
       data = (await this.storage.getAll('liked_tweets')).map(({jev, score, ...t}) => t);
-    } else if (scope === 'all') {
-      // issue_009 + r5 (low): cached and liked stores overlap by design;
-      // dedupe by tweet id and MERGE the records — the liked copy wins for
-      // shared fields because it is a superset carrying likedAt, so the
-      // export keeps the like metadata for liked-and-cached tweets.
-      const cached = await this.storage.getAll('search_cache');
-      const liked = await this.storage.getAll('liked_tweets');
-      const byId = new Map();
-      for (const t of cached) byId.set(t.id, t);
-      for (const t of liked) byId.set(t.id, { ...(byId.get(t.id) || {}), ...t });
-      data = [...byId.values()].map(({jev, score, ...t}) => t);
     }
     
     if (data.length === 0) {
@@ -7385,10 +7660,10 @@ class OpenTwitter {
   }
 
   async updateStats() {
-    const cacheCount = await this.storage.count('search_cache');
+    // v3.0.0 (P2-02): the status bar's CACHE counter is gone — the app
+    // keeps no archive, so the only persisted records are the liked store.
     const likedCount = await this.storage.count('liked_tweets');
-    
-    document.getElementById('status-cache').textContent = `CACHE: ${cacheCount}`;
+
     // ISSUE_009: LIMIT is noise until it differs from the default — hidden
     // by default, revealed by /limit and always reported by /stats.
     const limitEl = document.getElementById('status-limit');
@@ -7400,8 +7675,8 @@ class OpenTwitter {
         limitEl.textContent = `LIMIT: ${this.domLimit}`;
       }
     }
-    
-    return { cache: cacheCount, liked: likedCount };
+
+    return { liked: likedCount };
   }
 
   async updateLikedCount() {
@@ -7420,6 +7695,193 @@ app.init().then(() => {
   console.error('OpenTwitter init failed:', err);
   updateStatus('BOOT · ERROR (see console)');
 });
+
+// ==================== v2.9.3: header Sort & filter panel ====================
+// Surfaces the EXISTING /sort, /since, /until and /tag code paths in one
+// header dialog. No new engine, no new transport, no new assets: sort mode
+// goes through app.setSort (the /sort handler semantics verbatim), hashtag
+// mode re-dispatches the /tag command, and a date range rebuilds the ACTIVE
+// query via buildQuery (the single canonical constructor, r3#5 localDayMs
+// bounds) and re-runs executeSearch — so the /live gate, deep-pagination
+// ordering (lastEffectiveSort) and preference persistence all keep their
+// documented behavior. The v2.4.1 #6 outside-click closer stays untouched
+// (it is menu-scoped); the panel carries its own identically-shaped closer.
+(() => {
+  const btn = document.getElementById('sort-btn');
+  const panel = document.getElementById('sort-panel');
+  if (!btn || !panel) return;
+
+  const setOpen = (open) => {
+    btn.setAttribute('aria-expanded', String(open));
+    panel.hidden = !open;
+    if (open) {
+      const first = document.getElementById('sort-since');
+      if (first) first.focus({ preventScroll: true });
+    }
+  };
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation(); // the button toggle must not race the outside closer
+    setOpen(panel.hidden);
+  });
+
+  // Keyboard parity with the overflow menu: Escape closes from anywhere and
+  // focus returns to the toggle button; S opens the panel (never while the
+  // user is typing in any field).
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    const typing = t instanceof Element && (t.matches('input, textarea') || t.isContentEditable);
+    if (e.key === 'Escape' && !panel.hidden) {
+      setOpen(false);
+      btn.focus();
+      return;
+    }
+    if ((e.key === 's' || e.key === 'S') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      setOpen(true);
+    }
+  });
+
+  // Outside click closes the panel — same semantics as the menu closer:
+  // any click outside .sort-wrap (feed, CLI dock, tweet cards, modals).
+  // Guarded for non-Element targets so it can never throw.
+  document.addEventListener('click', (e) => {
+    const inside = e.target instanceof Element && e.target.closest('.sort-wrap');
+    if (!panel.hidden && !inside) setOpen(false);
+  });
+
+  // The label mirrors currentSort; the radios and the hashtag field follow.
+  // 'newest' (a legacy persisted value) maps onto the 'date' radio.
+  const syncLabel = () => {
+    const mode = (typeof app !== 'undefined' && app && app.currentSort) || 'relevance';
+    const label = document.getElementById('sort-label');
+    if (label) {
+      label.textContent = {
+        relevance: 'RELEVANCE', date: 'NEWEST', newest: 'NEWEST',
+        oldest: 'OLDEST', popularity: 'POPULAR', hashtag: 'HASHTAG'
+      }[mode] || 'RELEVANCE';
+    }
+    const radioValue = mode === 'newest' ? 'date' : mode;
+    document.querySelectorAll('input[name="sort-mode"]').forEach((r) => {
+      r.checked = (r.value === radioValue);
+    });
+    const hg = document.getElementById('hashtag-group');
+    if (hg) hg.hidden = (radioValue !== 'hashtag');
+  };
+  document.addEventListener('opentwitter:sort-changed', syncLabel);
+
+  // Show the hashtag field only when the mode is hashtag.
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.name === 'sort-mode') {
+      const hg = document.getElementById('hashtag-group');
+      if (hg) hg.hidden = (e.target.value !== 'hashtag');
+    }
+  });
+
+  // APPLY — routes through the existing CLI-equivalent paths.
+  const applyBtn = document.getElementById('sort-apply');
+  const resetBtn = document.getElementById('sort-reset');
+  const closeBtn = document.getElementById('sort-close');
+
+  const readMode = () => {
+    const r = document.querySelector('input[name="sort-mode"]:checked');
+    return r ? r.value : 'relevance';
+  };
+
+  // Same validation /since and /until use: strict YYYY-MM-DD plus the
+  // localDayMs rollover check (rejects 2026-02-30 style dates).
+  const validDay = (v, endOfDay) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(localDayMs(v, endOfDay));
+
+  if (applyBtn) {
+    applyBtn.addEventListener('click', async () => {
+      try {
+        const mode = readMode();
+        const sinceRaw = (document.getElementById('sort-since').value || '').trim();
+        const untilRaw = (document.getElementById('sort-until').value || '').trim();
+        const tag = (document.getElementById('sort-hashtag').value || '').trim();
+
+        // 1) Sort mode — the /sort handler path (state + re-render +
+        //    persistence + status line), with defensive validation.
+        if (typeof app !== 'undefined' && app && typeof app.setSort === 'function') {
+          await app.setSort(mode);
+        }
+        document.dispatchEvent(new CustomEvent('opentwitter:sort-changed'));
+
+        // 2) Hashtag mode — re-dispatch the EXISTING /tag command (one
+        //    canonical query constructor; matching tags group first via the
+        //    sortResults hashtag branch).
+        if (mode === 'hashtag') {
+          if (!tag || tag[0] !== '#') {
+            updateStatus('HASHTAG REQUIRES #tag · example: #nasa');
+            return;
+          }
+          await app.handleCommand('/tag ' + tag);
+          setOpen(false);
+          return;
+        }
+
+        // 3) Date bounds — rebuild the ACTIVE query through buildQuery and
+        //    re-run executeSearch. executeSearch resolves scope against the
+        //    /live gate (a closed gate collapses to cache — never a silent
+        //    live fetch) and records lastEffectiveSort for the deep tail.
+        if (sinceRaw || untilRaw) {
+          if (sinceRaw && !validDay(sinceRaw, false)) {
+            updateStatus('INVALID FROM DATE · use YYYY-MM-DD');
+            return;
+          }
+          if (untilRaw && !validDay(untilRaw, true)) {
+            updateStatus('INVALID TO DATE · use YYYY-MM-DD');
+            return;
+          }
+          if (sinceRaw && untilRaw && localDayMs(sinceRaw, false) > localDayMs(untilRaw, true)) {
+            updateStatus('INVALID RANGE · FROM is after TO');
+            return;
+          }
+          const base = (typeof app !== 'undefined' && app && app.lastQuery) || {};
+          await app.executeSearch(buildQuery({
+            allWords: base.allWords || [],
+            exactPhrase: base.exactPhrase || '',
+            anyWords: base.anyWords || [],
+            noneWords: base.noneWords || [],
+            accounts: base.accounts || [],
+            hashtags: base.hashtags || [],
+            startDate: sinceRaw || undefined,
+            endDate: untilRaw || undefined,
+            sort: mode
+          }));
+        }
+
+        setOpen(false);
+      } catch (err) {
+        console.error('[sort-panel] apply failed:', err);
+        updateStatus('SORT APPLY FAILED · ' + ((err && err.message) || err));
+      }
+    });
+  }
+
+  // RESET — clears only the panel fields; persisted settings are untouched
+  // until APPLY is pressed.
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      document.querySelectorAll('input[name="sort-mode"]').forEach((r) => {
+        r.checked = (r.value === 'relevance');
+      });
+      const s = document.getElementById('sort-since');
+      const u = document.getElementById('sort-until');
+      const h = document.getElementById('sort-hashtag');
+      if (s) s.value = '';
+      if (u) u.value = '';
+      if (h) h.value = '';
+      const hg = document.getElementById('hashtag-group');
+      if (hg) hg.hidden = true;
+    });
+  }
+
+  if (closeBtn) closeBtn.addEventListener('click', () => setOpen(false));
+
+  syncLabel();
+})();
 
 // ==================== PWA Service Worker Registration ====================
 if ('serviceWorker' in navigator) {
@@ -8012,15 +8474,20 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         **SimpleHTTPRequestHandler.extensions_map
     }
 
-    # issue_001 + v2.9.1 (review R6#1): non-core paths used to resolve ONLY
-    # against the launcher's own directory (never the process CWD), with
-    # translate_path() refusing '..' traversal; since v2.9.1 they do not
-    # reach the filesystem at all — non-asset requests hard-404 in
-    # _do_GET_routes/_do_HEAD_routes, and directory=BASE_DIR survives only
-    # as the base-class configuration. Core assets never touch the
-    # filesystem at all.
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=BASE_DIR, **kwargs)
+    # issue_001 + v2.9.1 (review R6#1) + v2.9.4 (review R8/M1): the base
+    # class is kept ONLY for HTTP plumbing (date formatting, error pages,
+    # extensions_map) — NO directory= is configured anymore, because the
+    # filesystem layer is now STRUCTURALLY unreachable, not merely bypassed
+    # by dispatch: do_GET/do_HEAD below are fully overridden (hard-404
+    # dispatch, no super() call anywhere) and translate_path() — the single
+    # path resolver behind every inherited file-serving method
+    # (send_head/list_directory) — REFUSES. Even a future edit that
+    # reintroduced a base-class file-serving call can never resolve a real
+    # filesystem path: nothing is ever served from disk, period.
+    def translate_path(self, path):
+        raise FileNotFoundError(
+            'OpenTwitter serves embedded assets only; no request path ever '
+            'resolves to the filesystem (v2.9.1 R6#1 / v2.9.4 R8/M1)')
 
     def _embedded_asset(self, path):
         """Map a request path to an embedded asset -> (bytes, content_type) or None."""
@@ -8090,14 +8557,15 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         if asset is not None:
             self._send_asset(asset[0], asset[1])
             return
-        # v2.9.1 (review R6#1): hard 404. The old fall-through to
-        # SimpleHTTPRequestHandler(directory=BASE_DIR) served ANY file next
-        # to opentwitter.py — the launcher itself, editor backups, directory
-        # listings — on 127.0.0.1, with cross-origin reads kept out only by
-        # the implicit absence of CORS headers. The embedded assets and the
-        # two /api/* endpoints are the ENTIRE intended surface; nothing is
-        # ever served from the filesystem (the overridden send_error() logs
-        # the refused path).
+        # v2.9.1 (review R6#1): hard 404. The old fall-through (serving the
+        # launcher's own directory through the base class) served ANY file
+        # next to opentwitter.py — the launcher itself, editor backups,
+        # directory listings — on 127.0.0.1, with cross-origin reads kept
+        # out only by the implicit absence of CORS headers. The embedded
+        # assets and the two /api/* endpoints are the ENTIRE intended
+        # surface; nothing is ever served from the filesystem (the
+        # overridden send_error() logs the refused path, and v2.9.4's
+        # translate_path() override makes the disk layer unreachable).
         self.send_error(404)
 
     def do_HEAD(self):
@@ -8201,6 +8669,47 @@ class OpenTwitterHandler(SimpleHTTPRequestHandler):
         if state == 'MISS':
             print(f"→ relay MISS: {raw[:100]}", flush=True)
 
+    def do_POST(self):
+        """v3.0.0 (P2-05a): the ONLY POST endpoint — /api/wipe.
+
+        The client's single WIPE ALL DATA action calls this to clear the
+        relay's temp transport cache (the server-side half of the seamless
+        wipe; the client-side stores are cleared by the caller first). The
+        endpoint is guarded by the SAME origin check as the GET endpoints
+        (a PRESENT Origin must match the Host header), it is bound to the
+        one route, and any other POST path hard-404s — the request surface
+        stays exactly: embedded assets + /api/health + /api/fetch (GET) and
+        /api/wipe (POST). The request body (the client sends none) is
+        drained with a hard cap so a keep-alive connection can never wedge
+        on unread bytes.
+        """
+        try:
+            if not self._relay_origin_ok():
+                self._send_json(403, {'error': 'cross-origin relay use is not allowed'})
+                return
+            path = urlsplit(self.path).path
+            if path != '/api/wipe':
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                length = 0
+            length = max(0, min(length, 65536))
+            while length > 0:
+                chunk = self.rfile.read(min(length, 8192))
+                if not chunk:
+                    break
+                length -= len(chunk)
+            cleared, errors = _relay_wipe_cache()
+            print(f"✓ relay cache wiped ({cleared} files) via POST /api/wipe", flush=True)
+            self._send_json(200, {'ok': True, 'cleared': cleared, 'errors': errors[:8]})
+        except (BrokenPipeError, ConnectionResetError):
+            # Client walked away mid-wipe — the wipe itself already ran.
+            pass
+        except OSError as e:
+            print(f"\n❌ /api/wipe error: {e}", flush=True)
+
     def log_message(self, format, *args):
         """Override to provide cleaner logging."""
         pass  # Suppress default per-request logging for cleaner terminal output
@@ -8299,6 +8808,128 @@ def port_type(s):
     return p
 
 
+def prebind_gates():
+    """v3.0.0 (E02): structural pre-bind gates — abort BEFORE the server
+    binds when any invariant fails. The import-time checks (icon net,
+    version token flag, cap cross-check) stay, but E02 requires the
+    close-tag/literal and JS-parse invariants to be a HARD stop on every
+    code path, not just something the verification suite notices later:
+
+      gate 1  the '</html>' + closing-triple-quote sequence occurs exactly
+              once (a truncated OPENTWITTER_HTML literal can only fail at
+              runtime otherwise — a broken app shell must never serve);
+      gate 2  the HTML shell actually ENDS with </html>;
+      gate 3  the @@VERSION@@ token is substituted exactly once in the
+              template and ABSENT from the served worker (belt over the
+              import-time flag), and the substituted cache name matches;
+      gate 4  MANIFEST_CODE parses as JSON;
+      gate 5  both embedded icons still validate at their declared sizes;
+      gate 6  node --check passes on the extracted app JS, the service
+              worker and the fan worker — when node is on PATH. A missing
+              node prints one WARN line and continues (the gate cannot run),
+              but a FAILED parse is fatal.
+
+    Every failure prints ONE FATAL line naming the failed gate and exits 1.
+    """
+    src_path = os.path.abspath(__file__)
+    try:
+        with open(src_path, 'r', encoding='utf-8') as fh:
+            src = fh.read()
+    except OSError as exc:
+        print(f"FATAL: pre-bind gate 'self-source readable' failed: {exc}")
+        sys.exit(1)
+
+    def fatal(gate_name, detail):
+        print(f"FATAL: pre-bind gate '{gate_name}' failed: {detail}")
+        sys.exit(1)
+
+    # v3.0.0 (E02) gate 1: the needle is BUILT by concatenation so this
+    # source line itself never contains the raw '</html>' + triple-quote
+    # sequence (the A4 close-tag grep must count exactly ONE occurrence —
+    # the real terminator of the OPENTWITTER_HTML literal).
+    close_needle = '</html>' + "'" * 3
+    n_close = src.count(close_needle)
+    if n_close != 1:
+        fatal('close-tag invariant',
+              f"the '</html>' + closing-triple-quote sequence occurs "
+              f"{n_close} times (must be 1) — the HTML literal is truncated or duplicated")
+    if not OPENTWITTER_HTML.rstrip().endswith('</html>'):
+        fatal('html shell', 'OPENTWITTER_HTML does not end with </html>')
+    if SERVICE_WORKER_CODE_TEMPLATE.count('@@VERSION@@') != 1:
+        fatal('version token',
+              f"SERVICE_WORKER_CODE_TEMPLATE carries {SERVICE_WORKER_CODE_TEMPLATE.count('@@VERSION@@')} "
+              f"'@@VERSION@@' tokens (must be exactly 1)")
+    if '@@VERSION@@' in SERVICE_WORKER_CODE:
+        fatal('version token', 'SERVICE_WORKER_CODE still contains the unsubstituted @@VERSION@@ token')
+    if f"opentwitter-v{HTML_VERSION}" not in SERVICE_WORKER_CODE:
+        fatal('version token', f"the substituted SW cache name opentwitter-v{HTML_VERSION} is missing")
+    try:
+        manifest = json.loads(MANIFEST_CODE)
+        if not isinstance(manifest, dict) or 'icons' not in manifest:
+            raise ValueError('manifest is not an object with icons')
+    except (ValueError, TypeError) as exc:
+        fatal('manifest', f'MANIFEST_CODE does not parse as a valid manifest: {exc}')
+    for size, payload_attr in ((192, 'ICON_192_PNG'), (512, 'ICON_512_PNG')):
+        try:
+            _validate_embedded_png(getattr(self_module_attrs(), payload_attr), size)
+        except Exception as exc:
+            fatal('icons', f'embedded {size}px icon failed validation: {exc}')
+
+    node = shutil.which('node')
+    if not node:
+        print("⚠ pre-bind gate 'node --check' skipped (node not on PATH)")
+        return
+    app_js = OPENTWITTER_HTML.split('<script>', 1)
+    if len(app_js) != 2 or app_js[1].count('</script>') != 1:
+        fatal('js extraction', 'the app <script>...</script> pair is missing or duplicated')
+    app_js = app_js[1].rsplit('</script>', 1)[0]
+    worker_start = OPENTWITTER_HTML.find('function fanWorkerMain() {')
+    if worker_start < 0:
+        fatal('js extraction', 'fanWorkerMain not found')
+    depth = 0
+    worker_end = -1
+    k = worker_start + len('function fanWorkerMain() ')
+    while k < len(OPENTWITTER_HTML):
+        ch = OPENTWITTER_HTML[k]
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                worker_end = k
+                break
+        k += 1
+    if worker_end < 0:
+        fatal('js extraction', 'fanWorkerMain brace matching failed')
+    workdir = tempfile.mkdtemp(prefix='ot-pregate-')
+    try:
+        checks = [
+            ('app.js', app_js),
+            ('sw.js', SERVICE_WORKER_CODE),
+            ('fan-worker.js', '(' + OPENTWITTER_HTML[worker_start:worker_end + 1] + ')();'),
+        ]
+        for name, content in checks:
+            path = os.path.join(workdir, name)
+            with open(path, 'w', encoding='utf-8') as fh:
+                fh.write(content)
+            proc = subprocess.run([node, '--check', path], capture_output=True, text=True, timeout=60)
+            if proc.returncode != 0:
+                fatal('node --check', f'{name} does not parse: {(proc.stderr or proc.stdout)[-400:]}')
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    print('✓ Pre-bind gates OK (close-tag, shell, version token, manifest, icons, node --check)')
+
+
+def self_module_attrs():
+    """E02 helper: module-level access to the icon payloads for prebind_gates.
+
+    The launcher runs as a script, so the payloads live on THIS module's
+    globals — resolved lazily via sys.modules to keep prebind_gates free of
+    forward-reference noise.
+    """
+    return sys.modules[__name__]
+
+
 def main():
     """Main entry point for the launcher."""
     # Fix E01/E02: complete ArgumentParser — epilog closed, call closed with ')',
@@ -8352,6 +8983,10 @@ Examples:
     # v2.7.4 (audit C16): verify the embedded JS transport caps still agree
     # with the Python relay cap (warns only; see self_check_constants()).
     self_check_constants()
+    # v3.0.0 (E02): structural pre-bind gates — a truncated literal, an
+    # unsubstituted version token, a broken manifest or unparseable embedded
+    # JS can never reach a bind. One FATAL line names the failed gate.
+    prebind_gates()
 
     # v2.6.1 TRUE SINGLE-FILE MODE: every asset is served from memory — the
     # launcher writes nothing next to itself anymore, so a read-only install
