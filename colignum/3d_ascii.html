@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D ASCII GENERATOR v1.1</title>
+<meta name="description" content="Local-first monocular depth-to-ASCII studio PWA. Single file, zero backend, offline." />
+<meta name="theme-color" content="#000000" />
+<style>
+  :root {
+    --bg: #000000;
+    --fg: #ffffff;
+    --dim: #9a9a9a;
+    --hair: #2a2a2a;
+    --mono: "Courier New", Courier, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 12px;
+    -webkit-font-smoothing: none;
+    cursor: default;
+  }
+
+  /* ---------- monochrome depth haze (pure grayscale, no color) ---------- */
+  .haze-glow { text-shadow: 1px 0 0 rgba(255,255,255,.35), -1px 0 0 rgba(255,255,255,.20); }
+  .haze-border { box-shadow: 0 0 0 1px #000, 1.5px 0 0 rgba(255,255,255,.22), -1.5px 0 0 rgba(255,255,255,.14), 0 0 14px rgba(255,255,255,.07); }
+  .haze-btn { text-shadow: 1px 0 0 rgba(255,255,255,.30), -1px 0 0 rgba(255,255,255,.18); }
+
+  /* ---------- 3D glow color swatch (glow only, UI stays monochrome) ----- */
+  #btnGlow .swatch {
+    display: inline-block; width: 8px; height: 8px;
+    margin-right: 6px; vertical-align: middle;
+    border: 1px solid var(--fg);
+    box-shadow: 0 0 6px 1px currentColor;
+  }
+
+  /* ---------- frame ---------- */
+  #frame { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  header#topbar {
+    height: 34px; flex: 0 0 34px;
+    display: flex; align-items: center; gap: 10px;
+    border-bottom: 1px solid var(--hair);
+    padding: 0 10px;
+    background: var(--bg);
+    white-space: nowrap; overflow: hidden;
+  }
+  #logo {
+    font-weight: bold; letter-spacing: 1px; font-size: 12px;
+    border: 1px solid var(--fg); padding: 2px 6px;
+  }
+  #topbar .sub { color: var(--dim); letter-spacing: 1px; }
+  #topbar .spacer { flex: 1; }
+
+  button, .btn {
+    font-family: var(--mono); font-size: 11px;
+    background: var(--bg); color: var(--fg);
+    border: 1px solid var(--fg);
+    padding: 3px 9px; cursor: pointer;
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  button:hover, .btn:hover { background: var(--fg); color: var(--bg); }
+  button.active { background: var(--fg); color: var(--bg); }
+
+  main#studio { flex: 1; display: flex; min-height: 0; }
+
+  /* ---------- left dock ---------- */
+  aside#dock {
+    width: 224px; flex: 0 0 224px;
+    border-right: 1px solid var(--hair);
+    display: flex; flex-direction: column;
+    overflow-y: auto; background: var(--bg);
+  }
+  .sect { border-bottom: 1px solid var(--hair); padding: 10px 12px; }
+  .sect h2 {
+    font-size: 10px; letter-spacing: 2px; color: var(--dim);
+    margin-bottom: 8px; font-weight: normal; text-transform: uppercase;
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; gap: 8px; }
+  .row label { color: var(--dim); }
+  .row output { color: var(--fg); min-width: 44px; text-align: right; }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 14px; background: transparent; cursor: ew-resize;
+  }
+  input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--fg); }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 10px; height: 14px; margin-top: -6px;
+    background: var(--fg); border: none; border-radius: 0;
+  }
+  input[type="range"]::-moz-range-track { height: 2px; background: var(--fg); }
+  input[type="range"]::-moz-range-thumb { width: 10px; height: 14px; background: var(--fg); border: none; border-radius: 0; }
+  .wide { width: 100%; margin: 4px 0; }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btnrow button { flex: 1; min-width: 84px; }
+  .hint { color: var(--dim); line-height: 1.6; margin-top: 6px; }
+  .kbd {
+    border: 1px solid var(--hair); padding: 0 4px; color: var(--fg);
+    display: inline-block; min-width: 14px; text-align: center;
+  }
+
+  /* ---------- viewport ---------- */
+  section#viewport {
+    flex: 1; position: relative; min-width: 0; overflow: hidden;
+    background: var(--bg);
+  }
+  canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #dropzone {
+    position: absolute; inset: 12px; border: 2px dashed var(--dim);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; pointer-events: none; background: rgba(0,0,0,.55);
+    z-index: 5; opacity: 0; transition: opacity .12s;
+  }
+  #dropzone.show { opacity: 1; }
+  #empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; z-index: 2;
+    pointer-events: none; text-align: center; padding: 0 20px;
+  }
+  #empty .guide-title {
+    font-size: 13px; letter-spacing: 3px; color: var(--fg); font-weight: bold;
+  }
+  #empty .guide {
+    color: var(--dim); line-height: 2; font-size: 11px; letter-spacing: 1px;
+    text-align: left; white-space: nowrap;
+  }
+  #empty .guide b { color: var(--fg); font-weight: normal; }
+  #hud {
+    position: absolute; left: 10px; bottom: 8px; z-index: 3;
+    color: var(--dim); font-size: 11px; letter-spacing: 1px; pointer-events: none;
+  }
+  #hud b { color: var(--fg); font-weight: normal; }
+  #fpsbox {
+    position: absolute; right: 10px; bottom: 8px; z-index: 3;
+    color: var(--dim); font-size: 11px; letter-spacing: 1px; pointer-events: none;
+  }
+
+  /* ---------- fullscreen studio mode ---------- */
+  body.studio #viewport { background: var(--bg); }
+  body.studio aside#dock { border-right-color: var(--hair); }
+
+  footer#statusbar {
+    height: 24px; flex: 0 0 24px; border-top: 1px solid var(--hair);
+    display: flex; align-items: center; gap: 14px; padding: 0 10px;
+    color: var(--dim); font-size: 10px; letter-spacing: 1px; white-space: nowrap; overflow: hidden;
+  }
+  footer#statusbar .ok { color: var(--fg); }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #000; }
+  ::-webkit-scrollbar-thumb { background: var(--hair); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--dim); }
+
+  @media (max-width: 720px) {
+    aside#dock { width: 180px; flex-basis: 180px; }
+    #topbar .sub { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="frame">
+  <header id="topbar">
+    <span id="logo" class="haze-glow">3D-ASCII</span>
+    <span class="sub">GENERATOR v1.1 // DEPTH-TO-GLYPH STUDIO</span>
+    <span class="spacer"></span>
+    <button id="btnLoad" class="haze-btn" title="Open an image (O)">LOAD IMG</button>
+    <button id="btnGlow" class="haze-btn" title="Cycle 3D glow color (G)">
+      <span class="swatch" id="glowSwatch"></span><span id="glowName">MONO</span>
+    </button>
+    <button id="btnStudio" class="haze-btn" title="Fullscreen studio mode (F)">FULLSCREEN</button>
+    <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/*" style="display:none" />
+  </header>
+
+  <main id="studio">
+    <aside id="dock">
+      <div class="sect">
+        <h2>Source</h2>
+        <div class="btnrow">
+          <button id="btnOpen" class="wide haze-btn" title="Open image (O)">OPEN IMAGE</button>
+        </div>
+        <div class="hint" id="srcInfo">NO IMAGE LOADED. DRAG &amp; DROP ANY JPG / PNG / WEBP ONTO THE VIEWPORT.</div>
+      </div>
+
+      <div class="sect">
+        <h2>3D Extrusion</h2>
+        <div class="row"><label>Z-SCALE</label><output id="oZ">1.00</output></div>
+        <input type="range" id="rZ" min="0" max="4" step="0.05" value="1" class="wide" />
+        <div class="row"><label>GRID DENSITY</label><output id="oD">90</output></div>
+        <input type="range" id="rD" min="24" max="200" step="2" value="90" class="wide" />
+        <div class="row"><label>POINT SIZE</label><output id="oS">6</output></div>
+        <input type="range" id="rS" min="3" max="22" step="1" value="6" class="wide" />
+        <div class="row"><label>FOV</label><output id="oF">50&deg;</output></div>
+        <input type="range" id="rF" min="20" max="110" step="1" value="50" class="wide" />
+      </div>
+
+      <div class="sect">
+        <h2>Glyphs</h2>
+        <div class="row"><label>RAMP</label></div>
+        <input type="text" id="rampInput" class="wide" spellcheck="false"
+               value="@#%*+=-:. " style="background:#000;color:#fff;border:1px solid #2a2a2a;font-family:inherit;font-size:12px;padding:4px;" />
+        <div class="row"><label>CHAR SIZE</label><output id="oCs">16</output></div>
+        <input type="range" id="rCs" min="8" max="40" step="1" value="16" class="wide" />
+      </div>
+
+      <div class="sect">
+        <h2>Render</h2>
+        <div class="row"><label>MODE</label>
+          <span class="btnrow">
+            <button id="btnCloud" class="haze-btn active" title="Glyph point cloud">CLOUD</button>
+            <button id="btnVox" class="haze-btn" title="Voxel-glyph columns">VOXEL</button>
+          </span>
+        </div>
+        <div class="row"><label>GLOW COLOR</label><span id="depthGlowLabel" style="letter-spacing:1px">MONO</span></div>
+        <div class="row"><label>MONOCHROME UI</label><span class="haze-glow">LOCKED 100%</span></div>
+        <div class="row"><label>DEPTH SOURCE</label><span id="depthMode" style="letter-spacing:1px">HEURISTIC</span></div>
+        <button id="btnRecalc" class="wide haze-btn" title="Re-run depth estimation (R)">RE-ESTIMATE DEPTH</button>
+      </div>
+
+      <div class="sect">
+        <h2>Keys</h2>
+        <div class="hint">
+          <span class="kbd">F</span> STUDIO MODE &nbsp; <span class="kbd">O</span> OPEN<br/>
+          <span class="kbd">R</span> RE-DEPTH &nbsp; <span class="kbd">V</span> MODE<br/>
+          <span class="kbd">G</span> GLOW COLOR &nbsp; <span class="kbd">DRAG</span> ORBIT<br/>
+          <span class="kbd">0</span> REFRAME &nbsp; <span class="kbd">+/-</span> ZOOM<br/>
+          <span class="kbd">2-FINGER</span> PINCH &nbsp; <span class="kbd">DBL-CLICK</span> RESET VIEW
+        </div>
+      </div>
+    </aside>
+
+    <section id="viewport">
+      <canvas id="gl"></canvas>
+      <div id="dropzone" class="haze-border">
+        <div class="big haze-glow">DROP IMAGE</div>
+        <div>.JPG / .PNG / .WEBP &mdash; EXTRUDED LOCALLY</div>
+      </div>
+      <div id="empty">
+        <div class="guide-title">3D ASCII STUDIO</div>
+        <div class="guide">
+          <b>1.</b> DRAG &amp; DROP AN IMAGE ONTO THIS VIEWPORT<br/>
+          <b>2.</b> OR PRESS <span class="kbd">O</span> TO OPEN A FILE<br/>
+          <b>DRAG</b> ORBIT SCENE &nbsp;&middot;&nbsp; <b>WHEEL / PINCH</b> ZOOM &nbsp;&middot;&nbsp; <b>DBL-CLICK</b> RESET VIEW<br/>
+          <b>G</b> CYCLE 3D GLOW COLOR &nbsp;&middot;&nbsp; <b>F</b> FULLSCREEN &nbsp;&middot;&nbsp; <b>V</b> CLOUD / VOXEL
+        </div>
+      </div>
+      <div id="hud">PTS <b id="hudPts">0</b> &nbsp; GRID <b id="hudGrid">0x0</b> &nbsp; DEPTH <b id="hudDepth">-</b></div>
+      <div id="fpsbox">FPS <b id="hudFps">--</b> &nbsp; <span id="hudBackend">-</span></div>
+    </section>
+  </main>
+
+  <footer id="statusbar">
+    <span id="stStatus" class="ok">READY</span>
+    <span>LOCAL-ONLY: NO NETWORK I/O</span>
+    <span id="stInstanced">INSTANCING: ...</span>
+    <span id="stWorker">WORKER: ...</span>
+    <span style="margin-left:auto">MONOCHROME STUDIO // 1995</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* =========================================================================
+   3D ASCII GENERATOR v1.1
+   Single-file, zero-backend PWA.
+   Pipeline: image -> (Web Worker) monocular depth heuristic -> depth grid
+             -> instanced WebGL glyph renderer (font atlas) -> orbit camera
+   New in v1.1:
+     - ASCII intro art replaced by a minimal text help guide
+     - 3D glow color cycler (button next to FULLSCREEN, key G).
+       Tints only the 3D glyph render; UI stays monochrome.
+   ========================================================================= */
+
+/* ------------------------------ state ---------------------------------- */
+var S = {
+  img: null,            // HTMLCanvasElement source (downsampled, max 512px)
+  imgToken: 0,          // increments per ingested image; guards async depth
+  gridW: 90, gridH: 90, // depth grid resolution
+  zScale: 1.0,
+  pointSize: 6,
+  charPx: 16,
+  fov: 50,
+  ramp: "@#%*+=-:. ",
+  mode: "cloud",        // "cloud" | "voxel"
+  glowIdx: 0,           // index into GLOWS: 3D-only glow color
+  dragging: false, lastX: 0, lastY: 0, pinchDist: 0,
+  depth: null,          // Float32Array imgW*imgH, 0..1 (1 = near/foreground)
+  depthSrc: "HEURISTIC",
+  haveImage: false,
+  fullscreen: false
+};
+
+/* 3D glow palettes: name, shader RGB, CSS color for swatch + 2D fallback.
+   MONO is pure grayscale (original look); the rest tint the glyphs only. */
+var GLOWS = [
+  { name: "MONO",    rgb: [1.00, 1.00, 1.00], css: "#ffffff" },
+  { name: "CYAN",    rgb: [0.35, 0.95, 1.00], css: "#59f2ff" },
+  { name: "MAGENTA", rgb: [1.00, 0.35, 0.90], css: "#ff59e6" },
+  { name: "AMBER",   rgb: [1.00, 0.72, 0.25], css: "#ffb840" },
+  { name: "GREEN",   rgb: [0.40, 1.00, 0.50], css: "#66ff80" },
+  { name: "ICE",     rgb: [0.65, 0.75, 1.00], css: "#a6bfff" }
+];
+
+var $ = function (id) { return document.getElementById(id); };
+var canvas = $("gl");
+
+/* --------------------------- status helpers ---------------------------- */
+function status(msg, ok) {
+  $("stStatus").textContent = msg;
+  $("stStatus").className = ok ? "ok" : "";
+}
+
+/* ------------------------------ PWA bits ------------------------------- */
+(function setupPWA() {
+  // Inline Web App Manifest (data URL, fully offline, no extra files).
+  var manifest = {
+    name: "3D ASCII Generator",
+    short_name: "3D-ASCII",
+    start_url: ".",
+    display: "fullscreen",
+    background_color: "#000000",
+    theme_color: "#000000",
+    icons: [{
+      src: ("data:image/svg+xml," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">' +
+        '<rect width="512" height="512" fill="#000"/>' +
+        '<text x="256" y="330" font-family="monospace" font-size="300" fill="#fff" text-anchor="middle">@</text>' +
+        "</svg>")),
+      sizes: "512x512", type: "image/svg+xml", maskable: true
+    }]
+  };
+  try {
+    var link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifest));
+    document.head.appendChild(link);
+  } catch (e) { /* non-fatal */ }
+
+  // Inline Service Worker via Blob URL. Browsers require http(s) + same-origin
+  // scope, so this silently no-ops on file:// or sandboxed previews.
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    var swSrc =
+      "const C='da3-ascii-v1';" +
+      "self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.add('./')).catch(()=>{}));});" +
+      "self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim());});" +
+      "self.addEventListener('fetch',e=>{" +
+      "if(e.request.method!=='GET')return;" +
+      "e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{" +
+      "const cp=res.clone();caches.open(C).then(c=>c.put(e.request,cp)).catch(()=>{});return res;" +
+      "}).catch(()=>caches.match('./'))));});";
+    try {
+      var swUrl = URL.createObjectURL(new Blob([swSrc], { type: "text/javascript" }));
+      navigator.serviceWorker.register(swUrl, { scope: "./" }).then(function () {
+        status("PWA READY (OFFLINE CACHE ARMED)", true);
+      }).catch(function () { /* SW not available in this context: fine */ });
+    } catch (e) { /* non-fatal */ }
+  }
+})();
+
+/* --------------------------- font atlas bake --------------------------- */
+/* Pre-baked bitmap glyph atlas: grid of cells, white glyph on black.
+   Built with Canvas2D, uploaded as a LUMINANCE texture.                   */
+var Atlas = { tex: null, n: 0, cols: 1, rows: 1 };
+var ATLAS_CELL = 64;
+
+function bakeAtlas() {
+  var ramp = S.ramp.length ? S.ramp : "@#%*+=-:. ";
+  S.ramp = ramp;
+  Atlas.n = ramp.length;
+  if (!gl) return; // 2D fallback path needs no texture
+  var n = ramp.length;
+  var px = ATLAS_CELL;
+  var cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+  var rows = Math.max(1, Math.ceil(n / cols));
+  var cv = document.createElement("canvas");
+  cv.width = cols * px; cv.height = rows * px;
+  var ctx = cv.getContext("2d");
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = Math.floor(px * 0.82) + 'px "Courier New", monospace';
+  for (var i = 0; i < n; i++) {
+    var cx = (i % cols) * px, cy = Math.floor(i / cols) * px;
+    ctx.fillText(ramp[i], cx + px / 2, cy + px / 2 + px * 0.03);
+  }
+  Atlas.cols = cols; Atlas.rows = rows;
+  if (Atlas.tex) gl.deleteTexture(Atlas.tex);
+  Atlas.tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, Atlas.tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  var extW = nextPow2(cv.width), extH = nextPow2(cv.height);
+  if (extW !== cv.width || extH !== cv.height) {
+    var pad = document.createElement("canvas");
+    pad.width = extW; pad.height = extH;
+    var pc = pad.getContext("2d");
+    pc.fillStyle = "#000"; pc.fillRect(0, 0, extW, extH);
+    pc.drawImage(cv, 0, 0);
+    cv = pad;
+  }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, cv);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+function nextPow2(v) { var p = 1; while (p < v) p <<= 1; return p; }
+
+/* --------------------------- depth worker ------------------------------ */
+/* Inline Worker: luminance + multi-scale gradient depth heuristic.
+   Returns Float32Array depth in 0..1 (1 = closest / most foreground).     */
+var WorkerPipe = { worker: null, pending: 0, failed: false };
+
+var workerSrc = `
+self.onmessage = function (ev) {
+  var d = ev.data;
+  if (d.cmd !== "depth") return;
+  var rgba = new Uint8ClampedArray(d.rgba);
+  var W = d.w, H = d.h;
+  // 1) luminance
+  var lum = new Float32Array(W * H);
+  for (var i = 0, p = 0; i < W * H; i++, p += 4) {
+    lum[i] = (rgba[p] * 0.299 + rgba[p + 1] * 0.587 + rgba[p + 2] * 0.114) / 255;
+  }
+  // 2) separable box blur (removes sensor noise before gradients)
+  var tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+  boxBlur(lum, tmp, out, W, H, 2);
+  // 3) gradient magnitude at 2 scales (relative detail = closer)
+  var g1 = gradMag(out, W, H, 1);
+  var g2 = gradMag(out, W, H, 3);
+  var depth = new Float32Array(W * H);
+  var mn = 1e9, mx = -1e9;
+  for (var i = 0; i < W * H; i++) {
+    var v = 0.62 * out[i] + 0.28 * g1[i] + 0.10 * g2[i];
+    depth[i] = v;
+    if (v < mn) mn = v; if (v > mx) mx = v;
+  }
+  // 4) normalize + soft contrast curve
+  var range = (mx - mn) || 1;
+  for (var i = 0; i < W * H; i++) {
+    var t = (depth[i] - mn) / range;
+    depth[i] = t * t * (3 - 2 * t); // smoothstep contrast
+  }
+  self.postMessage({ id: d.id, token: d.token, w: W, h: H, depth: depth.buffer }, [depth.buffer]);
+};
+function boxBlur(src, tmp, out, W, H, r) {
+  var i, x, y, acc, n = r * 2 + 1;
+  for (y = 0; y < H; y++) {
+    acc = 0;
+    for (x = -r; x <= r; x++) acc += src[y * W + clampI(x, 0, W - 1)];
+    for (x = 0; x < W; x++) {
+      tmp[y * W + x] = acc / n;
+      acc -= src[y * W + clampI(x - r, 0, W - 1)];
+      acc += src[y * W + clampI(x + r + 1, 0, W - 1)];
+    }
+  }
+  for (x = 0; x < W; x++) {
+    acc = 0;
+    for (y = -r; y <= r; y++) acc += tmp[clampI(y, 0, H - 1) * W + x];
+    for (y = 0; y < H; y++) {
+      out[y * W + x] = acc / n;
+      acc -= tmp[clampI(y - r, 0, H - 1) * W + x];
+      acc += tmp[clampI(y + r + 1, 0, H - 1) * W + x];
+    }
+  }
+}
+function gradMag(src, W, H, step) {
+  var out = new Float32Array(W * H);
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    var xm = clampI(x - step, 0, W - 1), xp = clampI(x + step, 0, W - 1);
+    var ym = clampI(y - step, 0, H - 1), yp = clampI(y + step, 0, H - 1);
+    var gx = src[y * W + xp] - src[y * W + xm];
+    var gy = src[yp * W + x] - src[ym * W + x];
+    out[y * W + x] = Math.min(1, Math.sqrt(gx * gx + gy * gy) * 1.4);
+  }
+  return out;
+}
+function clampI(v, a, b) { return v < a ? a : (v > b ? b : v); }
+`;
+
+function initWorker() {
+  try {
+    var url = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
+    WorkerPipe.worker = new Worker(url);
+    WorkerPipe.worker.onmessage = function (ev) {
+      var d = ev.data;
+      if (!d || typeof d.id !== "number" || d.id !== WorkerPipe.pending) return; // stale reply
+      if (typeof d.token === "number" && d.token !== S.imgToken) return;         // stale image
+      var depth = new Float32Array(d.depth);
+      depth.__w = d.w; depth.__h = d.h;
+      S.depth = depth;
+      S.depthSrc = "WORKER/HEURISTIC";
+      refreshGlyphData();
+      updateHud();
+      status("DEPTH MAP READY", true);
+    };
+    WorkerPipe.worker.onerror = function () {
+      // Worker path is broken in this context: mark it and retry the current
+      // image on the main thread exactly once (failed flag prevents loops).
+      WorkerPipe.failed = true;
+      WorkerPipe.worker = null;
+      $("stWorker").textContent = "WORKER: MAIN-THREAD FALLBACK";
+      if (S.img && S.haveImage) rebuildGrid(true);
+    };
+    $("stWorker").textContent = "WORKER: ACTIVE";
+  } catch (e) {
+    WorkerPipe.failed = true;
+    $("stWorker").textContent = "WORKER: MAIN-THREAD FALLBACK";
+  }
+}
+
+// Synchronous fallback of the same heuristic for ultra-locked-down contexts.
+function depthMainThread(rgba, W, H) {
+  var lum = new Float32Array(W * H);
+  for (var i = 0, p = 0; i < W * H; i++, p += 4)
+    lum[i] = (rgba[p] * 0.299 + rgba[p + 1] * 0.587 + rgba[p + 2] * 0.114) / 255;
+  var tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+  boxBlur(lum, tmp, out, W, H, 2);
+  var g1 = gradMag(out, W, H, 1), g2 = gradMag(out, W, H, 3);
+  var depth = new Float32Array(W * H), mn = 1e9, mx = -1e9;
+  for (var i = 0; i < W * H; i++) {
+    var v = 0.62 * out[i] + 0.28 * g1[i] + 0.10 * g2[i];
+    depth[i] = v; if (v < mn) mn = v; if (v > mx) mx = v;
+  }
+  var range = (mx - mn) || 1;
+  for (var i = 0; i < W * H; i++) {
+    var t = (depth[i] - mn) / range;
+    depth[i] = t * t * (3 - 2 * t);
+  }
+  return depth;
+}
+function boxBlur(src, tmp, out, W, H, r) {
+  function ci(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  var n = r * 2 + 1, x, y, acc;
+  for (y = 0; y < H; y++) {
+    acc = 0;
+    for (x = -r; x <= r; x++) acc += src[y * W + ci(x, 0, W - 1)];
+    for (x = 0; x < W; x++) {
+      tmp[y * W + x] = acc / n;
+      acc -= src[y * W + ci(x - r, 0, W - 1)];
+      acc += src[y * W + ci(x + r + 1, 0, W - 1)];
+    }
+  }
+  for (x = 0; x < W; x++) {
+    acc = 0;
+    for (y = -r; y <= r; y++) acc += tmp[ci(y, 0, H - 1) * W + x];
+    for (y = 0; y < H; y++) {
+      out[y * W + x] = acc / n;
+      acc -= tmp[ci(y - r, 0, H - 1) * W + x];
+      acc += tmp[ci(y + r + 1, 0, H - 1) * W + x];
+    }
+  }
+}
+function gradMag(src, W, H, step) {
+  var out = new Float32Array(W * H);
+  function ci(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    var xm = ci(x - step, 0, W - 1), xp = ci(x + step, 0, W - 1);
+    var ym = ci(y - step, 0, H - 1), yp = ci(y + step, 0, H - 1);
+    var gx = src[y * W + xp] - src[y * W + xm];
+    var gy = src[yp * W + x] - src[ym * W + x];
+    out[y * W + x] = Math.min(1, Math.sqrt(gx * gx + gy * gy) * 1.4);
+  }
+  return out;
+}
+
+/* ---------------------- image ingestion + depth run -------------------- */
+function ingestImage(bitmapOrImg) {
+  // Downsample into a working canvas at max 512 px for memory targets.
+  var maxDim = 512;
+  var w = bitmapOrImg.width, h = bitmapOrImg.height;
+  var sc = Math.min(1, maxDim / Math.max(w, h));
+  var cw = Math.max(2, Math.round(w * sc)), ch = Math.max(2, Math.round(h * sc));
+  var cv = document.createElement("canvas");
+  cv.width = cw; cv.height = ch;
+  var ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(bitmapOrImg, 0, 0, cw, ch);
+  S.img = cv;
+  S.imgToken++;
+  S.haveImage = true;
+  S.depth = null; // old depth map no longer matches this image
+  $("empty").style.display = "none";
+  var name = bitmapOrImg.__name || "IMAGE";
+  $("srcInfo").textContent = "SOURCE: " + name + " (" + w + "\u00d7" + h + " \u2192 " + cw + "\u00d7" + ch + ")";
+  Cam.frame(S.fov); // re-center and frame the new hero scene
+  rebuildGrid(true);
+}
+
+function rebuildGrid(runDepth) {
+  if (!S.img) return;
+  // Snapshot source dimensions up front so the async run below can never
+  // race an image swap (the guide fix: always pass S.img.width/height).
+  var iw = S.img.width, ih = S.img.height, token = S.imgToken;
+
+  // Fit grid to image aspect, anchored on the density slider (long edge).
+  var longEdge = S.gridW;
+  var ar = iw / ih;
+  var gw, gh;
+  if (ar >= 1) { gw = longEdge; gh = Math.max(6, Math.round(longEdge / ar)); }
+  else { gh = longEdge; gw = Math.max(6, Math.round(longEdge * ar)); }
+  S.gridW = gw; S.gridH = gh;
+
+  var data;
+  try {
+    data = S.img.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, iw, ih).data;
+  } catch (e) {
+    status("IMAGE READ BLOCKED (CORS?)", false);
+    return;
+  }
+
+  if (runDepth) {
+    status("ESTIMATING DEPTH MAP...");
+    if (WorkerPipe.worker && !WorkerPipe.failed) {
+      try {
+        WorkerPipe.pending++;
+        var buf = data.buffer.slice(0); // private copy: ImageData stays intact
+        WorkerPipe.worker.postMessage(
+          { cmd: "depth", id: WorkerPipe.pending, token: token, rgba: buf, w: iw, h: ih },
+          [buf]
+        );
+      } catch (e) {
+        WorkerPipe.failed = true;
+        WorkerPipe.worker = null;
+        $("stWorker").textContent = "WORKER: MAIN-THREAD FALLBACK";
+        runDepthMain(data, iw, ih);
+      }
+    } else {
+      runDepthMain(data, iw, ih);
+    }
+  }
+  GPU.uploadGrid();
+  updateHud();
+}
+
+function runDepthMain(data, iw, ih) {
+  S.depth = depthMainThread(data, iw, ih);
+  S.depth.__w = iw; S.depth.__h = ih;
+  S.depthSrc = "MAIN-THREAD/HEURISTIC";
+  refreshGlyphData();
+  updateHud();
+  status("DEPTH MAP READY (FALLBACK)", true);
+}
+
+function updateHud() {
+  $("hudPts").textContent = (S.gridW * S.gridH).toLocaleString();
+  $("hudGrid").textContent = S.gridW + "x" + S.gridH;
+  $("hudDepth").textContent = S.depth ? S.depthSrc : "-";
+}
+
+/* --------------------------- WebGL renderer ---------------------------- */
+var gl = null, GPU = { ready: false, instanced: false, backend: "2D-CANVAS" };
+var prog = null, loc = {}, instBaseBuf = null, instDataBuf = null;
+var instData = null;      // Float32Array per-instance: [charIdx, depth, seed]
+var instCount = 0;
+
+/* Point-sprite glyph shader: one draw call, atlas sampled via gl_PointCoord. */
+var VS_POINTS = [
+  "precision mediump float;",
+  "attribute vec2 aBase;",   // grid cell in -1..1 (x, y)
+  "attribute vec3 aData;",   // charIdx, depth(0..1), seed
+  "uniform mat4 uProj;",
+  "uniform mat3 uRot;",
+  "uniform float uZ;",
+  "uniform float uSize;",
+  "uniform float uVoxel;",
+  "uniform float uDist;",
+  "varying float vChar;",
+  "varying float vDepth;",
+  "varying float vSeed;",
+  "void main(){",
+  "  float d = aData.y;",
+  "  float zz = d * uZ - uZ * 0.35;",
+  "  if (uVoxel > 0.5) zz = floor(d * 24.0) / 24.0 * uZ - uZ * 0.35;",
+  "  vec3 rp = uRot * vec3(aBase.x, aBase.y, zz);",
+  "  rp.z -= uDist;",   // orbit camera: pull the world toward the eye
+  "  gl_Position = uProj * vec4(rp, 1.0);",
+  "  float w = max(gl_Position.w, 0.0001);",
+  "  gl_PointSize = clamp(uSize * (2.4 / w), 2.0, 64.0);",
+  "  vChar = aData.x;",
+  "  vDepth = d;",
+  "  vSeed = aData.z;",
+  "}"
+].join("\n");
+
+var FS = [
+  "precision mediump float;",
+  "uniform sampler2D uAtlas;",
+  "uniform vec2 uAtlasGrid;",
+  "uniform vec3 uGlow;",     // 3D-only glow tint (MONO = pure grayscale)
+  "varying float vChar;",
+  "varying float vDepth;",
+  "void main(){",
+  "  vec2 pc = gl_PointCoord; pc.y = 1.0 - pc.y;",
+  "  float ci = floor(vChar + 0.5);",
+  "  vec2 cell = vec2(mod(ci, uAtlasGrid.x), floor(ci / uAtlasGrid.x));",
+  "  vec2 uv = (cell + pc) / uAtlasGrid;",
+  "  float a = texture2D(uAtlas, clamp(uv, 0.0, 1.0)).r;",
+  "  if (a < 0.06) discard;",
+  // Depth-shaded luminance, tinted by the selected 3D glow color.
+  "  float shade = 0.45 + 0.55 * vDepth;",
+  "  gl_FragColor = vec4(uGlow * shade * a, a);",
+  "}"
+].join("\n");
+
+function initGL() {
+  var opts = { antialias: false, alpha: false, depth: false, powerPreference: "high-performance" };
+  try { gl = canvas.getContext("webgl", opts) || canvas.getContext("experimental-webgl", opts); } catch (e) { gl = null; }
+  if (!gl) { fallback2D(); return; }
+
+  var instExt = gl.getExtension("ANGLE_instanced_arrays");
+  GPU.instanced = !!instExt;
+  $("stInstanced").textContent = "INSTANCING: " + (GPU.instanced ? "ANGLE" : "POINTS-ARRAY");
+
+  prog = makeProgram(VS_POINTS, FS);
+  if (!prog) { fallback2D(); return; }
+  gl.useProgram(prog);
+
+  loc.aBase = gl.getAttribLocation(prog, "aBase");
+  loc.aData = gl.getAttribLocation(prog, "aData");
+  loc.uProj = gl.getUniformLocation(prog, "uProj");
+  loc.uRot = gl.getUniformLocation(prog, "uRot");
+  loc.uZ = gl.getUniformLocation(prog, "uZ");
+  loc.uSize = gl.getUniformLocation(prog, "uSize");
+  loc.uVoxel = gl.getUniformLocation(prog, "uVoxel");
+  loc.uDist = gl.getUniformLocation(prog, "uDist");
+  loc.uAtlas = gl.getUniformLocation(prog, "uAtlas");
+  loc.uAtlasGrid = gl.getUniformLocation(prog, "uAtlasGrid");
+  loc.uGlow = gl.getUniformLocation(prog, "uGlow");
+
+  instBaseBuf = gl.createBuffer();
+  instDataBuf = gl.createBuffer();
+
+  GPU.ready = true;
+  GPU.backend = "WEBGL" + (GPU.instanced ? "+ANGLE" : "");
+  $("hudBackend").textContent = GPU.backend;
+  bakeAtlas();
+  uploadAtlasUniforms();
+  applyGlow();
+}
+
+function uploadAtlasUniforms() {
+  if (!GPU.ready || GPU.backend === "2D-CANVAS" || !Atlas.tex) return;
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, Atlas.tex);
+  gl.uniform1i(loc.uAtlas, 0);
+  gl.uniform2f(loc.uAtlasGrid, Atlas.cols, Atlas.rows);
+}
+
+function makeProgram(vsSrc, fsSrc) {
+  function sh(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn(gl.getShaderInfoLog(s));
+      gl.deleteShader(s); return null;
+    }
+    return s;
+  }
+  var vs = sh(gl.VERTEX_SHADER, vsSrc), fs = sh(gl.FRAGMENT_SHADER, fsSrc);
+  if (!vs || !fs) return null;
+  var p = gl.createProgram();
+  gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.warn(gl.getProgramInfoLog(p)); return null;
+  }
+  return p;
+}
+
+GPU.uploadGrid = function () {
+  if (!GPU.ready) return;
+  if (GPU.backend === "2D-CANVAS") { F2D.uploadGrid(); return; }
+  var n = S.gridW * S.gridH;
+  if (n <= 0) return;
+  var base = new Float32Array(n * 2);
+  var i = 0;
+  for (var y = 0; y < S.gridH; y++) {
+    for (var x = 0; x < S.gridW; x++) {
+      base[i++] = (x / (S.gridW - 1) - 0.5) * 2.0;
+      base[i++] = (0.5 - y / (S.gridH - 1)) * 2.0;
+    }
+  }
+  instData = new Float32Array(n * 3);
+  instCount = n;
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBaseBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, base, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, instDataBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, instData, gl.DYNAMIC_DRAW);
+  refreshGlyphData();
+};
+
+/* Map depth -> glyph index + point depth, and re-upload the instance buffer. */
+function refreshGlyphData() {
+  if (!instData || instCount === 0) return;
+  var maxIdx = (S.ramp.length || 1) - 1;
+  var gw = S.gridW, gh = S.gridH;
+  var d = S.depth;
+  var dw = d ? (d.__w || gw) : gw;
+  var dh = d ? (d.__h || gh) : gh;
+  for (var i = 0; i < instCount; i++) {
+    var x = i % gw, y = (i / gw) | 0;
+    var dv = 0.5;
+    if (d && d.length > 0) {
+      var fx = Math.min(0.9999, x / gw), fy = Math.min(0.9999, y / gh);
+      var sx = Math.min(dw - 1, Math.floor(fx * dw));
+      var sy = Math.min(dh - 1, Math.floor(fy * dh));
+      dv = d[sy * dw + sx];
+      if (dv < 0) dv = 0; else if (dv > 1) dv = 1;
+    }
+    instData[i * 3 + 0] = Math.round((1 - dv) * maxIdx); // near -> dense glyph
+    instData[i * 3 + 1] = dv;
+    instData[i * 3 + 2] = ((x * 374761393 + y * 668265263) % 1024) / 1024;
+  }
+  if (GPU.ready && GPU.backend !== "2D-CANVAS") {
+    gl.bindBuffer(gl.ARRAY_BUFFER, instDataBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, instData, gl.DYNAMIC_DRAW);
+  }
+}
+
+function mat3Mul(a, b) {
+  var o = new Float32Array(9);
+  for (var c = 0; c < 3; c++) for (var r = 0; r < 3; r++) {
+    o[c * 3 + r] = a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2];
+  }
+  return o;
+}
+function rotXY(rx, ry) {
+  var cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry);
+  var Rx = new Float32Array([1, 0, 0, 0, cx, sx, 0, -sx, cx]);
+  var Ry = new Float32Array([cy, 0, -sy, 0, 1, 0, sy, 0, cy]);
+  return mat3Mul(Rx, Ry);
+}
+function persp(fovDeg, aspect, near, far) {
+  var f = 1 / Math.tan(fovDeg * Math.PI / 360);
+  var nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0
+  ]);
+}
+
+/* ------------------------------ camera rig ----------------------------- */
+/* Damped orbit camera, OrbitControls-style: exponential zoom steps with
+   smoothing (current values chase targets), pinch zoom, auto-framing,
+   double-click reset. Scene stays centered on the world origin.          */
+var Cam = {
+  yaw: 0.55, pitch: -0.35, dist: 2.6,          // rendered (damped) state
+  tYaw: 0.55, tPitch: -0.35, tDist: 2.6,       // targets
+  minDist: 0.7, maxDist: 9.0,
+  home: { yaw: 0.55, pitch: -0.35, dist: 2.6 },
+  spin: 0.004,                                  // auto-spin rad/frame
+  // Smooth chase; called once per frame with dt in ms.
+  update: function (dt) {
+    var k = 1 - Math.pow(0.0015, dt / 1000);    // frame-rate independent
+    this.yaw += (this.tYaw - this.yaw) * k;
+    this.pitch += (this.tPitch - this.pitch) * k;
+    this.dist += (this.tDist - this.dist) * k;
+  },
+  // Exponential wheel-style step: factor < 1 zooms in, > 1 out.
+  zoomBy: function (factor) {
+    this.tDist *= factor;
+    this.tDist = Math.max(this.minDist, Math.min(this.maxDist, this.tDist));
+  },
+  orbit: function (dYaw, dPitch) {
+    this.tYaw += dYaw;
+    this.tPitch = Math.max(-1.45, Math.min(1.45, this.tPitch + dPitch));
+  },
+  // Frame the whole centered scene (grid spans -1..1, z extrudes both ways).
+  frame: function (fovDeg) {
+    var fov = (fovDeg || S.fov) * Math.PI / 360;
+    var radius = 1.15 + S.zScale * 0.55;        // content bounding radius + margin
+    var d = radius / Math.tan(fov) + S.zScale * 0.55;
+    this.home = { yaw: 0.55, pitch: -0.35, dist: d };
+    this.tDist = d;
+  },
+  reset: function () {
+    this.tYaw = this.home.yaw;
+    this.tPitch = this.home.pitch;
+    this.tDist = this.home.dist;
+  }
+};
+
+/* ------------------------- 2D canvas fallback -------------------------- */
+var F2D = {
+  ready: false, buf: null, bctx: null,
+  init: function () { this.ready = true; },
+  uploadGrid: function () { /* canvas fallback recomputes per frame */ },
+  render: function () {
+    var W = canvas.width, H = canvas.height;
+    // Draw at reduced internal resolution for speed, then blit scaled up.
+    var scale = 0.5;
+    var cw = Math.max(2, (W * scale) | 0), ch = Math.max(2, (H * scale) | 0);
+    if (!this.buf || this.buf.width !== cw || this.buf.height !== ch) {
+      this.buf = document.createElement("canvas");
+      this.buf.width = cw; this.buf.height = ch;
+      this.bctx = this.buf.getContext("2d");
+    }
+    var b = this.bctx;
+    b.fillStyle = "#000"; b.fillRect(0, 0, cw, ch);
+    if (S.haveImage && S.gridW > 1 && S.gridH > 1) {
+      var cell = Math.max(2, S.pointSize * (S.charPx / 16) * 0.6 * scale);
+      b.fillStyle = GLOWS[S.glowIdx].css; // 3D-only glow tint (2D fallback)
+      b.font = Math.floor(cell) + 'px "Courier New", monospace';
+      b.textAlign = "center"; b.textBaseline = "middle";
+      var rot = rotXY(Cam.pitch, Cam.yaw);
+      var n = S.ramp.length - 1;
+      var d = S.depth;
+      var dw = d ? (d.__w || S.gridW) : S.gridW;
+      var dh = d ? (d.__h || S.gridH) : S.gridH;
+      var aspect = cw / ch;
+      var f = 1 / Math.tan(S.fov * Math.PI / 360);
+      var dist = Cam.dist;
+      for (var y = 0; y < S.gridH; y++) {
+        for (var x = 0; x < S.gridW; x++) {
+          var fx = (x / (S.gridW - 1) - 0.5) * 2;
+          var fy = (0.5 - y / (S.gridH - 1)) * 2;
+          var di = 0.5;
+          if (d && d.length > 0) {
+            var sx = Math.min(dw - 1, Math.floor((x / S.gridW) * dw));
+            var sy = Math.min(dh - 1, Math.floor((y / S.gridH) * dh));
+            di = d[sy * dw + sx];
+            if (di < 0) di = 0; else if (di > 1) di = 1;
+          }
+          var zz = di * S.zScale - S.zScale * 0.35;
+          if (S.mode === "voxel") zz = Math.floor(di * 24) / 24 * S.zScale - S.zScale * 0.35;
+          var px = rot[0] * fx + rot[3] * fy + rot[6] * zz;
+          var py = rot[1] * fx + rot[4] * fy + rot[7] * zz;
+          var pz = rot[2] * fx + rot[5] * fy + rot[8] * zz;
+          var w = dist - pz;
+          if (w < 0.05) continue;
+          var sxp = (px / (w * f / aspect) * 0.5 + 0.5) * cw;
+          var syp = (0.5 - py / (w * f) * 0.5) * ch;
+          var ci = S.ramp[Math.round((1 - di) * n)] || ".";
+          b.globalAlpha = 0.4 + 0.6 * di;
+          b.fillText(ci, sxp, syp);
+        }
+      }
+      b.globalAlpha = 1;
+    }
+    var g = canvas.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.buf, 0, 0, W, H);
+  }
+};
+
+function fallback2D() {
+  GPU.ready = true;
+  GPU.backend = "2D-CANVAS";
+  $("hudBackend").textContent = "2D-CANVAS";
+  $("stInstanced").textContent = "INSTANCING: N/A (2D FALLBACK)";
+  F2D.init();
+}
+
+function resize() {
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var r = canvas.parentElement.getBoundingClientRect();
+  canvas.width = Math.max(2, Math.round(r.width * dpr));
+  canvas.height = Math.max(2, Math.round(r.height * dpr));
+  if (GPU.ready && GPU.backend !== "2D-CANVAS") gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener("resize", resize);
+
+/* ---------------------------- glow color UI ---------------------------- */
+function applyGlow() {
+  var g = GLOWS[S.glowIdx];
+  // Swatch in the topbar button (glow only; button text stays monochrome).
+  var sw = $("glowSwatch");
+  sw.style.background = g.css;
+  sw.style.color = g.css;
+  $("glowName").textContent = g.name;
+  $("depthGlowLabel").textContent = g.name;
+  // Push the tint into the WebGL program (no-op on 2D fallback; the 2D
+  // renderer reads GLOWS[S.glowIdx].css every frame).
+  if (GPU.ready && GPU.backend !== "2D-CANVAS" && loc.uGlow) {
+    gl.useProgram(prog);
+    gl.uniform3f(loc.uGlow, g.rgb[0], g.rgb[1], g.rgb[2]);
+  }
+}
+function cycleGlow() {
+  S.glowIdx = (S.glowIdx + 1) % GLOWS.length;
+  applyGlow();
+  status("3D GLOW: " + GLOWS[S.glowIdx].name, true);
+}
+
+/* ------------------------------ render loop ---------------------------- */
+var lastFrame = 0, fpsAcc = 0, fpsN = 0;
+
+function render(t) {
+  requestAnimationFrame(render);
+  var dt = t - lastFrame; lastFrame = t;
+  Cam.update(Math.max(dt, 1) || 16);
+  if (dt > 0) {
+    fpsAcc += 1000 / dt; fpsN++;
+    if (fpsN >= 20) {
+      $("hudFps").textContent = Math.round(fpsAcc / fpsN);
+      fpsAcc = 0; fpsN = 0;
+    }
+  }
+
+  if (!GPU.ready) return;
+  if (GPU.backend === "2D-CANVAS") { F2D.render(); return; }
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!instCount) return;
+
+  gl.useProgram(prog);
+  var aspect = canvas.width / canvas.height;
+  var proj = persp(S.fov, aspect, 0.05, 40);
+  gl.uniformMatrix4fv(loc.uProj, false, proj);
+  gl.uniformMatrix3fv(loc.uRot, false, rotXY(Cam.pitch, Cam.yaw));
+  gl.uniform1f(loc.uDist, Cam.dist);
+  gl.uniform1f(loc.uZ, S.zScale);
+  gl.uniform1f(loc.uSize, S.pointSize * (S.charPx / 16));
+  gl.uniform1f(loc.uVoxel, S.mode === "voxel" ? 1 : 0);
+  var gc = GLOWS[S.glowIdx].rgb;
+  gl.uniform3f(loc.uGlow, gc[0], gc[1], gc[2]);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBaseBuf);
+  gl.enableVertexAttribArray(loc.aBase);
+  gl.vertexAttribPointer(loc.aBase, 2, gl.FLOAT, false, 0, 0);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, instDataBuf);
+  gl.enableVertexAttribArray(loc.aData);
+  gl.vertexAttribPointer(loc.aData, 3, gl.FLOAT, false, 0, 0);
+
+  gl.drawArrays(gl.POINTS, 0, instCount);
+}
+
+/* ------------------------- camera interaction -------------------------- */
+canvas.addEventListener("mousedown", function (e) {
+  S.dragging = true; S.lastX = e.clientX; S.lastY = e.clientY;
+  if (canvas.setCapture) canvas.setCapture();
+});
+window.addEventListener("mouseup", function () { S.dragging = false; });
+window.addEventListener("mousemove", function (e) {
+  if (!S.dragging) return;
+  Cam.orbit((e.clientX - S.lastX) * 0.008, (e.clientY - S.lastY) * 0.008);
+  S.lastX = e.clientX; S.lastY = e.clientY;
+});
+canvas.addEventListener("touchstart", function (e) {
+  if (e.touches.length === 1) {
+    S.dragging = true;
+    S.lastX = e.touches[0].clientX; S.lastY = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    S.dragging = false;
+    S.pinchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY);
+  }
+}, { passive: true });
+canvas.addEventListener("touchmove", function (e) {
+  if (e.touches.length === 1 && S.dragging) {
+    Cam.orbit((e.touches[0].clientX - S.lastX) * 0.008,
+              (e.touches[0].clientY - S.lastY) * 0.008);
+    S.lastX = e.touches[0].clientX; S.lastY = e.touches[0].clientY;
+  } else if (e.touches.length === 2 && S.pinchDist) {
+    var d = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY);
+    if (d > 4) Cam.zoomBy(S.pinchDist / d); // pinch out = zoom in
+    S.pinchDist = d;
+  }
+}, { passive: true });
+canvas.addEventListener("touchend", function () { S.dragging = false; S.pinchDist = 0; });
+canvas.addEventListener("wheel", function (e) {
+  e.preventDefault();
+  // Exponential step normalized across deltaMode (line vs pixel deltas).
+  var step = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  Cam.zoomBy(Math.exp(Math.max(-0.6, Math.min(0.6, step)) * 0.0022));
+}, { passive: false });
+canvas.addEventListener("dblclick", function () { Cam.reset(); });
+
+/* ---------------------------- drag & drop ------------------------------ */
+var dz = $("dropzone");
+var dragDepth = 0;
+window.addEventListener("dragenter", function (e) { e.preventDefault(); dragDepth++; dz.classList.add("show"); });
+window.addEventListener("dragleave", function (e) { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; dz.classList.remove("show"); } });
+window.addEventListener("dragover", function (e) { e.preventDefault(); });
+window.addEventListener("drop", function (e) {
+  e.preventDefault(); dragDepth = 0; dz.classList.remove("show");
+  var f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+
+function loadFile(f) {
+  if (!/^image\//.test(f.type)) { status("UNSUPPORTED FILE: " + f.type, false); return; }
+  status("DECODING " + f.name.toUpperCase() + "...");
+  var url = URL.createObjectURL(f);
+  var img = new Image();
+  img.onload = function () {
+    img.__name = f.name.toUpperCase();
+    ingestImage(img);
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = function () { status("DECODE FAILED", false); URL.revokeObjectURL(url); };
+  img.src = url;
+}
+
+/* ------------------------------ UI wiring ------------------------------ */
+function bindRange(id, out, fn, fmt) {
+  var el = $(id);
+  el.addEventListener("input", function () {
+    var v = parseFloat(el.value);
+    $(out).textContent = fmt ? fmt(v) : v;
+    fn(v);
+  });
+}
+bindRange("rZ", "oZ", function (v) { S.zScale = v; Cam.frame(S.fov); }, function (v) { return v.toFixed(2); });
+bindRange("rD", "oD", function (v) { S.gridW = v; rebuildGrid(false); }, function (v) { return v; });
+bindRange("rS", "oS", function (v) { S.pointSize = v; }, function (v) { return v; });
+bindRange("rF", "oF", function (v) { S.fov = v; Cam.frame(v); }, function (v) { return v + "\u00b0"; });
+bindRange("rCs", "oCs", function (v) { S.charPx = v; }, function (v) { return v; });
+
+$("rampInput").addEventListener("change", function () {
+  var v = this.value;
+  if (!v.length) { this.value = S.ramp; return; }
+  S.ramp = v;
+  bakeAtlas(); uploadAtlasUniforms(); refreshGlyphData();
+});
+
+function setMode(m) {
+  S.mode = m;
+  $("btnCloud").className = "haze-btn" + (m === "cloud" ? " active" : "");
+  $("btnVox").className = "haze-btn" + (m === "voxel" ? " active" : "");
+}
+$("btnCloud").addEventListener("click", function () { setMode("cloud"); });
+$("btnVox").addEventListener("click", function () { setMode("voxel"); });
+$("btnRecalc").addEventListener("click", function () { if (S.img) rebuildGrid(true); });
+$("btnGlow").addEventListener("click", cycleGlow);
+
+function toggleStudio() {
+  S.fullscreen = !S.fullscreen;
+  document.body.classList.toggle("studio", S.fullscreen);
+  $("btnStudio").textContent = S.fullscreen ? "EXIT STUDIO" : "FULLSCREEN";
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen();
+  } else if (document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(function () { /* denied: CSS mode still active */ });
+  }
+  setTimeout(resize, 60);
+}
+$("btnStudio").addEventListener("click", toggleStudio);
+
+var fileInput = $("fileInput");
+function openPicker() { fileInput.click(); }
+$("btnLoad").addEventListener("click", openPicker);
+$("btnOpen").addEventListener("click", openPicker);
+fileInput.addEventListener("change", function () {
+  if (fileInput.files && fileInput.files[0]) loadFile(fileInput.files[0]);
+  fileInput.value = "";
+});
+
+window.addEventListener("keydown", function (e) {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  var k = e.key.toLowerCase();
+  if (k === "f") { e.preventDefault(); toggleStudio(); }
+  else if (k === "o") { e.preventDefault(); openPicker(); }
+  else if (k === "g") { e.preventDefault(); cycleGlow(); }
+  else if (k === "r") { if (S.img) rebuildGrid(true); }
+  else if (k === "v") { setMode(S.mode === "cloud" ? "voxel" : "cloud"); }
+  else if (k === "+" || k === "=") { Cam.zoomBy(0.88); }
+  else if (k === "-" || k === "_") { Cam.zoomBy(1.14); }
+  else if (k === "0" || k === "h") { Cam.reset(); }
+});
+
+/* ------------------------------- boot ---------------------------------- */
+initWorker();
+initGL();
+resize();
+applyGlow();
+requestAnimationFrame(render);
+status("READY", true);
+</script>
+</body>
+</html>
