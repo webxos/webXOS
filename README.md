@@ -76,20 +76,6 @@ Free Apps I've made lately:
 
 </div>  
 
-  <div align="left">
-
-[![ASK LATTICE](https://img.shields.io/badge/ASK-LATTICE--MODEL%20-000000?style=for-the-badge&labelColor=111111&color=f2f2f2)](https://agentowl.netlify.app/asklattice)
-
-
-</div>  
-
-  <div align="left">
-
-[![QFM](https://img.shields.io/badge/QFM-TOKEN--PREDICTION%20-000000?style=for-the-badge&labelColor=111111&color=f2f2f2)](https://agentowl.netlify.app/qfm)
-
-
-</div>  
-
  <div align="left">
 Under Development:
  </div>
