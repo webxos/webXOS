@@ -1,0 +1,106 @@
+// =============================================================================
+// RATTLESNAKE — On-chain program (Rattle)
+// Target: Solana BPF via rattlec
+// Repo:   github.com/webxos/rattlesnake
+//
+// Accounts
+//   Config       — global authority, treasury, skin catalog root
+//   Player       — per-wallet state (high score, unlock bitmask / list head)
+//   SkinReceipt  — proof of purchase for a (wallet, skin_id) pair
+//
+// Instructions
+//   initialize(authority, treasury, usdc_mint)
+//   register_player()
+//   purchase_skin(skin_id, amount_usdc)   // verifies USDC transfer CPI or records SOL
+//   record_score(score)
+//   admin_add_skin(skin_id, price_usdc)   // authority only
+// =============================================================================
+
+program rattlesnake {
+  // ── Constants ────────────────────────────────────────────────────────────
+  const MAX_SKINS: u8 = 64;
+  const VERSION: u8 = 1;
+
+  // ── Accounts ─────────────────────────────────────────────────────────────
+  account Config {
+    authority: Pubkey,
+    treasury: Pubkey,
+    usdc_mint: Pubkey,
+    skin_count: u8,
+    bump: u8,
+    _pad: [u8; 7],
+  }
+
+  account Player {
+    wallet: Pubkey,
+    high_score: u64,
+    total_paid_usdc: u64,       // atomic USDC units (6 decimals)
+    unlocked_bitmask: u64,      // bit i = skin_id i unlocked (skins 0..63)
+    last_score_ts: i64,
+    bump: u8,
+    _pad: [u8; 7],
+  }
+
+  account SkinReceipt {
+    wallet: Pubkey,
+    skin_id: u8,
+    amount_usdc: u64,
+    signature_slot: u64,
+    bump: u8,
+    _pad: [u8; 6],
+  }
+
+  // Optional on-chain catalog entry (authority-managed)
+  account SkinMeta {
+    skin_id: u8,
+    price_usdc: u64,            // atomic units
+    active: bool,
+    bump: u8,
+    _pad: [u8; 5],
+  }
+
+  // ── Instructions ─────────────────────────────────────────────────────────
+
+  /// One-time global config. Authority becomes the upgrade/admin key.
+  instruction initialize(authority: Pubkey, treasury: Pubkey, usdc_mint: Pubkey) {
+    // Create Config PDA
+    // seeds = ["config"]
+    // require signer == authority for first init
+  }
+
+  /// Lazy player registration. Can also be created inside purchase_skin / record_score.
+  instruction register_player() {
+    // Create Player PDA
+    // seeds = ["player", wallet]
+    // unlocked_bitmask starts with bit 0 set (default skin free)
+  }
+
+  /// Purchase a skin.
+  /// Expected flow:
+  ///   1. Client transfers USDC to treasury (or includes transfer accounts for CPI)
+  ///   2. Calls purchase_skin with skin_id
+  ///   3. Program checks SkinMeta.price_usdc, sets bit in Player.unlocked_bitmask,
+  ///      writes SkinReceipt PDA
+  instruction purchase_skin(skin_id: u8, amount_usdc: u64) {
+    // require amount_usdc >= SkinMeta.price_usdc (or Config default)
+    // require bit skin_id not already set (or allow re-buy as tip)
+    // set Player.unlocked_bitmask |= (1 << skin_id)
+    // Player.total_paid_usdc += amount_usdc
+    // init SkinReceipt PDA seeds = ["receipt", wallet, skin_id]
+  }
+
+  /// Record a new high score (only increases).
+  instruction record_score(score: u64) {
+    // require score > Player.high_score
+    // require rate-limit via last_score_ts (e.g. min 3s between submits)
+    // Player.high_score = score
+    // Player.last_score_ts = clock.unix_timestamp
+  }
+
+  /// Authority adds or updates a skin price.
+  instruction admin_add_skin(skin_id: u8, price_usdc: u64, active: bool) {
+    // require signer == Config.authority
+    // upsert SkinMeta PDA seeds = ["skin", skin_id]
+    // Config.skin_count = max(Config.skin_count, skin_id + 1)
+  }
+}
