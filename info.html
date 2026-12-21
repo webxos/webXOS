@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>webX OS – Agent Link</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+:root{
+  --neon-green:#00ff41;
+  --dark-green:#003b0f;
+  --mid-green:#0a8f2a;
+  --bg-black:#050505;
+  --panel-bg:#070b07;
+  --rx:4deg;
+  --ry:-11deg;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+
+body{
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 45%, rgba(0,255,65,.07), transparent 62%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, rgba(0,255,65,.03), transparent 70%),
+    var(--bg-black);
+  color:var(--neon-green);
+  font-family:'Share Tech Mono',monospace;
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  overflow:hidden;
+  position:relative;
+}
+
+/* ---------- Neuron canvas (neurot.js layer) ---------- */
+#neural{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:1;
+  pointer-events:none;
+}
+
+/* subtle vignette above canvas */
+.vignette{
+  position:fixed;
+  inset:0;
+  z-index:2;
+  pointer-events:none;
+  background:radial-gradient(ellipse 65% 60% at 50% 50%, transparent 40%, rgba(0,0,0,.75) 100%);
+}
+
+/* ---------- 3D stage ---------- */
+.stage{
+  position:relative;
+  z-index:10;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  perspective:1600px;
+  perspective-origin:50% 50%;
+  width:100%;
+  height:100%;
+  padding:1rem;
+}
+
+/* ---------- Device panel ---------- */
+.device-panel{
+  position:relative;
+  height:min(86vh, 800px);
+  aspect-ratio:10 / 16;               /* tall phone-like 3D aspect */
+  max-width:94vw;
+  transform-style:preserve-3d;
+  transform:rotateX(var(--rx)) rotateY(var(--ry));
+  transition:transform .55s cubic-bezier(.2,.7,.3,1);
+  background:linear-gradient(158deg,#0c110c 0%,#050705 45%,#070c07 100%);
+  border:1px solid rgba(0,255,65,.55);
+  border-radius:22px;
+  padding:1.5rem 1.35rem;
+  display:flex;
+  flex-direction:column;
+  gap:1rem;
+  overflow:hidden;
+  box-shadow:
+    0 0 0 1px rgba(0,255,65,.18),
+    6px 6px 0 rgba(0,255,65,.10),
+    12px 12px 0 rgba(0,255,65,.06),
+    18px 18px 0 rgba(0,255,65,.035),
+    0 0 18px rgba(0,255,65,.55),
+    0 0 45px rgba(0,255,65,.30),
+    0 0 90px rgba(0,255,65,.16),
+    inset 0 0 45px rgba(0,255,65,.06);
+}
+
+/* extruded slab behind the panel — gives real 3D thickness */
+.device-panel::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:22px;
+  background:linear-gradient(158deg,#001b07,#000c03);
+  border:1px solid rgba(0,255,65,.20);
+  transform:translateZ(-30px);
+  box-shadow:0 0 50px rgba(0,255,65,.22);
+  pointer-events:none;
+}
+
+/* glass glare */
+.device-panel::after{
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:22px;
+  background:linear-gradient(115deg, rgba(0,255,65,.10) 0%, transparent 32%, transparent 68%, rgba(0,255,65,.06) 100%);
+  transform:translateZ(2px);
+  pointer-events:none;
+}
+
+/* CRT scanlines */
+.scanlines{
+  position:absolute;
+  inset:0;
+  border-radius:22px;
+  background:repeating-linear-gradient(
+    to bottom,
+    rgba(0,255,65,.055) 0px,
+    rgba(0,255,65,.055) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events:none;
+  transform:translateZ(3px);
+  opacity:.7;
+}
+
+/* ---------- Header ---------- */
+.panel-header{
+  text-align:center;
+  border-bottom:1px solid var(--dark-green);
+  padding-bottom:.85rem;
+  transform:translateZ(14px);
+  flex:0 0 auto;
+}
+.panel-header h1{
+  font-size:clamp(1rem, 2.9vh, 1.35rem);
+  letter-spacing:2px;
+  text-shadow:0 0 8px var(--neon-green), 0 0 22px rgba(0,255,65,.6);
+  margin-bottom:.35rem;
+}
+.header-sub{
+  font-size:clamp(.55rem, 1.5vh, .7rem);
+  letter-spacing:1.5px;
+  color:rgba(0,255,65,.68);
+  text-shadow:0 0 6px rgba(0,255,65,.45);
+}
+
+/* ---------- Buttons / links ---------- */
+.panel-content{
+  flex:1 1 auto;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  gap:.7rem;
+  transform:translateZ(10px);
+}
+
+.repo-btn{
+  flex:1 1 0;
+  min-height:0;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:.2rem;
+  text-decoration:none;
+  background:rgba(0,255,65,.02);
+  border:1px solid var(--dark-green);
+  border-radius:9px;
+  padding:.6rem .85rem;
+  color:var(--neon-green);
+  font-family:'Share Tech Mono',monospace;
+  cursor:pointer;
+  overflow:hidden;
+  transition:all .28s ease;
+  box-shadow:0 0 6px rgba(0,255,65,.10), inset 0 0 14px rgba(0,255,65,.03);
+}
+
+.repo-btn::before{
+  content:'';
+  position:absolute;
+  top:0;left:-120%;
+  width:70%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(0,255,65,.16),transparent);
+  transition:left .6s ease;
+  pointer-events:none;
+}
+.repo-btn:hover::before,
+.repo-btn:focus-visible::before{left:130%;}
+
+.repo-btn:hover,
+.repo-btn:focus-visible{
+  border-color:var(--neon-green);
+  box-shadow:
+    0 0 14px rgba(0,255,65,.45),
+    0 0 34px rgba(0,255,65,.22),
+    inset 0 0 22px rgba(0,255,65,.09);
+  transform:translateZ(16px);
+  outline:none;
+}
+
+.repo-btn.active{
+  background:var(--neon-green);
+  border-color:var(--neon-green);
+  color:#031004;
+  box-shadow:
+    0 0 16px var(--neon-green),
+    0 0 38px rgba(0,255,65,.6),
+    0 0 70px rgba(0,255,65,.35);
+  transform:translateZ(22px);
+}
+.repo-btn.active .btn-desc{opacity:.85;color:#031004;}
+.repo-btn.active .arrow{opacity:1;}
+
+.btn-label{
+  display:flex;
+  align-items:center;
+  gap:.4rem;
+  font-size:clamp(.78rem, 2.4vh, 1rem);
+  letter-spacing:.6px;
+  text-shadow:0 0 7px rgba(0,255,65,.6);
+}
+.repo-btn.active .btn-label{text-shadow:none;}
+
+.btn-desc{
+  font-size:clamp(.58rem, 1.7vh, .74rem);
+  opacity:.78;
+  letter-spacing:.4px;
+}
+
+.arrow{
+  margin-left:auto;
+  font-size:.85em;
+  opacity:.55;
+  transition:opacity .25s ease, transform .25s ease;
+}
+.repo-btn:hover .arrow{opacity:1;transform:translate(2px,-2px);}
+
+/* ---------- Footer ---------- */
+.panel-footer{
+  flex:0 0 auto;
+  border-top:1px solid var(--dark-green);
+  padding-top:.75rem;
+  display:flex;
+  align-items:center;
+  gap:.6rem;
+  font-size:clamp(.55rem, 1.5vh, .72rem);
+  line-height:1.35;
+  color:rgba(0,255,65,.82);
+  text-shadow:0 0 6px rgba(0,255,65,.45);
+  transform:translateZ(12px);
+}
+.status-indicator{
+  flex:0 0 auto;
+  width:8px;height:8px;
+  background:var(--neon-green);
+  border-radius:50%;
+  box-shadow:0 0 8px var(--neon-green),0 0 18px rgba(0,255,65,.7);
+  animation:pulse 2s infinite;
+}
+@keyframes pulse{
+  0%,100%{opacity:1;transform:scale(1);}
+  50%{opacity:.35;transform:scale(.82);}
+}
+#status-text{min-width:0;}
+
+/* ---------- Responsive ---------- */
+@media (max-width:640px){
+  .stage{padding:.6rem;}
+  .device-panel{
+    width:min(92vw,420px);
+    height:auto;
+    aspect-ratio:10 / 15.5;
+    max-height:90vh;
+    padding:1.1rem 1rem;
+    border-radius:18px;
+    --rx:2deg;--ry:-5deg;
+  }
+  .device-panel::before{border-radius:18px;transform:translateZ(-18px);}
+  .scanlines{border-radius:18px;}
+  .repo-btn{padding:.5rem .7rem;}
+}
+@media (max-height:560px){
+  .device-panel{height:94vh;padding:.9rem;}
+  .panel-header{padding-bottom:.5rem;}
+  .panel-content{gap:.45rem;}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important;}
+}
+</style>
+</head>
+<body>
+
+<!-- neurot.js neuron field (4 floating neurons) -->
+<canvas id="neural"></canvas>
+<div class="vignette"></div>
+
+<div class="stage">
+  <div class="device-panel" id="panel">
+    <div class="scanlines"></div>
+
+    <div class="panel-header">
+      <h1>webX OS – Agent Link</h1>
+      <div class="header-sub">GITHUB.COM/WEBXOS &nbsp;//&nbsp; REPOSITORY MATRIX</div>
+    </div>
+
+    <div class="panel-content" id="content">
+
+      <a class="repo-btn active"
+         href="https://github.com/webXOS/webXOS"
+         target="_blank" rel="noopener noreferrer"
+         data-desc="webXOS — Browser-native operating environment for the edge (HTML, Python, Rust, C++)."
+         onmouseenter="setStatus(this)" onfocus="setStatus(this)" onclick="selectBtn(this)">
+        <span class="btn-label"><span>[01]</span> webXOS <span class="arrow">↗</span></span>
+        <span class="btn-desc">Web-based OS &amp; Edge Environment</span>
+      </a>
+
+      <a class="repo-btn"
+         href="https://github.com/webXOS/PHALANX"
+         target="_blank" rel="noopener noreferrer"
+         data-desc="PHALANX — Open-source, MIT, autonomous AI-driven penetration testing framework with multi-agent swarms."
+         onmouseenter="setStatus(this)" onfocus="setStatus(this)" onclick="selectBtn(this)">
+        <span class="btn-label"><span>[02]</span> PHALANX <span class="arrow">↗</span></span>
+        <span class="btn-desc">Kali Linux Polyglot Pentesting Framework</span>
+      </a>
+
+      <a class="repo-btn"
+         href="https://github.com/webXOS/LACK"
+         target="_blank" rel="noopener noreferrer"
+         data-desc="LACK — Lightweight, self-hosted multi-agent chat platform powered by local Ollama models."
+         onmouseenter="setStatus(this)" onfocus="setStatus(this)" onclick="selectBtn(this)">
+        <span class="btn-label"><span>[03]</span> LACK <span class="arrow">↗</span></span>
+        <span class="btn-desc">SLACK for Agents (Ollama Powered)</span>
+      </a>
+
+      <a class="repo-btn"
+         href="https://github.com/webXOS/UNIXSI"
+         target="_blank" rel="noopener noreferrer"
+         data-desc="UNIXSI — Minimalist single-script bash harness turning local Ollama into autonomous conversational agents."
+         onmouseenter="setStatus(this)" onfocus="setStatus(this)" onclick="selectBtn(this)">
+        <span class="btn-label"><span>[04]</span> UNIXSI <span class="arrow">↗</span></span>
+        <span class="btn-desc">Single-Script Bash Agent Harness</span>
+      </a>
+
+      <a class="repo-btn"
+         href="https://github.com/webXOS/Shadowclaw"
+         target="_blank" rel="noopener noreferrer"
+         data-desc="Shadowclaw — Lightweight, self-contained AI agent harness written in C for local LLM reasoning and tool execution."
+         onmouseenter="setStatus(this)" onfocus="setStatus(this)" onclick="selectBtn(this)">
+        <span class="btn-label"><span>[05]</span> Shadowclaw <span class="arrow">↗</span></span>
+        <span class="btn-desc">C-Based Local AI Agent Harness</span>
+      </a>
+
+      <a class="repo-btn"
+         href="https://github.com/webXOS/MicroCUDA"
+         target="_blank" rel="noopener noreferrer"
+         data-desc="MicroCUDA — Lightweight framework bringing GPU-like compute abstractions and local AI agents to the CPU via OpenMP."
+         onmouseenter="setStatus(this)" onfocus="setStatus(this)" onclick="selectBtn(this)">
+        <span class="btn-label"><span>[06]</span> MicroCUDA <span class="arrow">↗</span></span>
+        <span class="btn-desc">CPU GPU-like Compute &amp; AI Framework</span>
+      </a>
+
+    </div>
+
+    <div class="panel-footer">
+      <div class="status-indicator"></div>
+      <span id="status-text">SYSTEM READY: webXOS selected. Awaiting command execution...</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. UI STATE
+   ========================================================= */
+const statusText = document.getElementById('status-text');
+const activeDesc = () => document.querySelector('.repo-btn.active')?.dataset.desc || '';
+
+function setStatus(el){
+  statusText.textContent = 'LINK READY: ' + el.dataset.desc + ' [CLICK TO OPEN ↗]';
+}
+
+function selectBtn(el){
+  document.querySelectorAll('.repo-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  setStatus(el);
+}
+
+document.getElementById('content').addEventListener('mouseleave', () => {
+  const d = activeDesc();
+  statusText.textContent = d
+    ? 'SYSTEM READY: ' + d
+    : 'SYSTEM READY: awaiting command execution...';
+});
+
+/* =========================================================
+   2. 3D PARALLAX TILT (mouse + device orientation)
+   ========================================================= */
+const panel = document.getElementById('panel');
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function tilt(cx, cy){
+  if (reduceMotion) return;
+  const nx = (cx / window.innerWidth) - 0.5;   // -0.5 .. 0.5
+  const ny = (cy / window.innerHeight) - 0.5;
+  const baseY = window.innerWidth < 640 ? -5 : -11;
+  const baseX = window.innerWidth < 640 ? 2 : 4;
+  panel.style.setProperty('--ry', (baseY + nx * 16).toFixed(2) + 'deg');
+  panel.style.setProperty('--rx', (baseX - ny * 10).toFixed(2) + 'deg');
+}
+
+window.addEventListener('mousemove', e => tilt(e.clientX, e.clientY));
+window.addEventListener('mouseleave', () => {
+  panel.style.setProperty('--ry', (window.innerWidth < 640 ? -5 : -11) + 'deg');
+  panel.style.setProperty('--rx', (window.innerWidth < 640 ? 2 : 4) + 'deg');
+});
+window.addEventListener('deviceorientation', e => {
+  if (e.gamma == null) return;
+  panel.style.setProperty('--ry', (-11 + e.gamma * 0.35).toFixed(2) + 'deg');
+  panel.style.setProperty('--rx', (4 + (e.beta - 45) * 0.12).toFixed(2) + 'deg');
+});
+
+/* =========================================================
+   3. NEUROT.JS — 4 floating neurons in the background
+   ========================================================= */
+(function neurot(){
+  const canvas = document.getElementById('neural');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width  = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width  = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    clampNeurons();
+  }
+
+  /* ---- build a dendrite branch ---- */
+  function buildBranch(angle){
+    const pts = [{ x: 0, y: 0 }];
+    let a = angle;
+    let len = 16 + Math.random() * 22;
+    let x = 0, y = 0;
+
+    for (let s = 0; s < 4; s++){
+      a += (Math.random() - 0.5) * 0.95;
+      x += Math.cos(a) * len;
+      y += Math.sin(a) * len;
+      pts.push({ x, y });
+      len *= 0.70;
+    }
+
+    let total = 0;
+    for (let i = 1; i < pts.length; i++){
+      total += Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y);
+    }
+
+    return {
+      pts,
+      total,
+      t: Math.random(),
+      speed: 0.16 + Math.random() * 0.28,   // traversals per second
+      dir: Math.random() < 0.5 ? 1 : -1
+    };
+  }
+
+  /* ---- build a neuron ---- */
+  function makeNeuron(x, y){
+    const n = {
+      x, y,
+      r: 3.2 + Math.random() * 3,
+      vx: (Math.random() - 0.5) * 26,       // px / second
+      vy: (Math.random() - 0.5) * 26,
+      phase: Math.random() * Math.PI * 2,
+      branches: []
+    };
+    const count = 5 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < count; i++){
+      n.branches.push(buildBranch((i / count) * Math.PI * 2 + Math.random() * 0.7));
+    }
+    return n;
+  }
+
+  /* ---- spawn exactly 4 neurons, framing the panel ---- */
+  const neurons = [];
+  const seeds = [
+    { fx: 0.13, fy: 0.24 },
+    { fx: 0.87, fy: 0.20 },
+    { fx: 0.15, fy: 0.79 },
+    { fx: 0.83, fy: 0.76 }
+  ];
+  seeds.forEach(s => neurons.push(makeNeuron(s.fx * W, s.fy * H)));
+
+  const MARGIN = 90;
+  function clampNeurons(){
+    neurons.forEach(n => {
+      n.x = Math.max(MARGIN, Math.min(W - MARGIN, n.x));
+      n.y = Math.max(MARGIN, Math.min(H - MARGIN, n.y));
+    });
+  }
+
+  /* ---- position along a branch at t (0..1) ---- */
+  function pointAt(branch, t){
+    let d = t * branch.total;
+    const p = branch.pts;
+    for (let i = 1; i < p.length; i++){
+      const seg = Math.hypot(p[i].x - p[i-1].x, p[i].y - p[i-1].y);
+      if (d <= seg){
+        const f = seg ? d / seg : 0;
+        return {
+          x: p[i-1].x + (p[i].x - p[i-1].x) * f,
+          y: p[i-1].y + (p[i].y - p[i-1].y) * f
+        };
+      }
+      d -= seg;
+    }
+    return p[p.length - 1];
+  }
+
+  /* ---- draw one neuron ---- */
+  function drawNeuron(n, dt, time){
+    const breathe = 1 + Math.sin(time * 0.0011 + n.phase) * 0.10;
+
+    ctx.save();
+    ctx.translate(n.x, n.y);
+    ctx.scale(breathe, breathe);
+
+    /* dendrites */
+    ctx.lineCap = 'round';
+    for (const b of n.branches){
+      ctx.beginPath();
+      ctx.moveTo(b.pts[0].x, b.pts[0].y);
+      for (let i = 1; i < b.pts.length; i++) ctx.lineTo(b.pts[i].x, b.pts[i].y);
+      ctx.strokeStyle = 'rgba(0,255,65,0.16)';
+      ctx.lineWidth = 1;
+      ctx.shadowColor = 'rgba(0,255,65,0.75)';
+      ctx.shadowBlur = 7;
+      ctx.stroke();
+
+      /* travelling signal pulse */
+      b.t += b.dir * b.speed * dt;
+      if (b.t > 1){ b.t = 1; b.dir = -1; }
+      if (b.t < 0){ b.t = 0; b.dir = 1; }
+
+      const p = pointAt(b, b.t);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.7, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(140,255,170,0.95)';
+      ctx.shadowColor = '#00ff41';
+      ctx.shadowBlur = 14;
+      ctx.fill();
+    }
+
+    /* soma halo */
+    const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, n.r * 7);
+    halo.addColorStop(0,   'rgba(0,255,65,0.34)');
+    halo.addColorStop(0.4, 'rgba(0,255,65,0.11)');
+    halo.addColorStop(1,   'rgba(0,255,65,0)');
+    ctx.beginPath();
+    ctx.arc(0, 0, n.r * 7, 0, Math.PI * 2);
+    ctx.fillStyle = halo;
+    ctx.shadowBlur = 0;
+    ctx.fill();
+
+    /* soma core */
+    ctx.beginPath();
+    ctx.arc(0, 0, n.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,255,65,0.85)';
+    ctx.shadowColor = '#00ff41';
+    ctx.shadowBlur = 22;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /* ---- main loop ---- */
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (const n of neurons){
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+
+      if (n.x < MARGIN || n.x > W - MARGIN){ n.vx *= -1; n.x = Math.max(MARGIN, Math.min(W - MARGIN, n.x)); }
+      if (n.y < MARGIN || n.y > H - MARGIN){ n.vy *= -1; n.y = Math.max(MARGIN, Math.min(H - MARGIN, n.y)); }
+
+      drawNeuron(n, dt, now);
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
