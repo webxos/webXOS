@@ -1,7 +1,5 @@
 # ✏️ PENCILCLAW – Autonomous C++ Coding Agent (v1.0 Testing)
 
-![[SHADOWCLAW](https://github.com/webxos/webXOS/blob/main/assets/shadowclaw.jpeg)](https://github.com/webxos/webXOS/blob/main/assets/pencilclaw.jpeg)
-
 ```
 ██████╗ ███████╗███╗   ██╗ ██████╗██╗██╗     ██████╗██╗      █████╗ ██╗    ██╗
 ██╔══██╗██╔════╝████╗  ██║██╔════╝██║██║    ██╔════╝██║     ██╔══██╗██║    ██║
