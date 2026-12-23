@@ -187,5 +187,3 @@ MIT — see the license header in `scanline.py`.
 ```
 Author: webXOS <github.com/webxos>
 ```
-
-**Yes, you can upload it now** under the above caveats. The bootstrap design (one Python file, `self-test`, `self-install`) is intentional and functional for GitHub distribution.
