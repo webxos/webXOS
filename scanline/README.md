@@ -28,16 +28,6 @@ SCANLINE is a **forensic / research / internal-audit tool**, not a certified com
 - Tamper-evident report chaining and coverage manifests for *internal* evidence trails
 - CI smoke tests and developer self-checks via `self-test`
 
-### What it is **not**
-- **Not a calibrated statistical test.** Coincidence scores are heuristics. Verdicts (`DETERMINISTIC_PRNG_MATCH`, `SUSPICIOUS`, `LOW_CONFIDENCE`) are conventions, not p-values.
-- **Not a compliance certifier.** `--compliance-export` only emits evidence *pointers* (NIST AI RMF 1.0 Measure 2.5, EU AI Act Art. 53/55). Statuses are only `attention` / `evidence_available`. It never says pass/fail and never certifies anything.
-- **Not a substitute for human review.** Probe domains always produce `REVIEW_REQUIRED`. Pilot mode is for learning. Cross-report correlation (`correlate`) explicitly leaves judgment to a reviewer.
-- **Not multi-writer safe on Windows.** Chain file locking uses `fcntl` where available. On Windows, `lock_mode` is `"none"` — you must serialize writers yourself.
-- **Not immune to false signals.** Extreme outliers can underflow coincidence scores. Always read **verdict + precision + max_abs_error + matched length** together. A DETERMINISTIC label at low precision is weak evidence.
-- **Not a guarantee of “no PRNG.”** Absence of a match only means “no match against the generators and seeds that were scanned.” Negative evidence is recorded; it is not proof of organic data.
-- **LLM audit is non-deterministic.** Model output, temperature, and endpoint behavior vary. Do not use non-pilot LLM audit exit codes as hard deployment gates without a frozen model and retained responses.
-- **Ingestion has heuristics.** Prefer explicit extensions (`.csv`, `.tsv`, `.json`, `.jsonl`). Unknown-extension and all-numeric-header edge cases are documented; they can mis-detect.
-
 ### Operational contracts you must respect
 | Situation | Behavior |
 |-----------|----------|
