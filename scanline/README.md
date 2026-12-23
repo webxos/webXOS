@@ -6,12 +6,6 @@
 
 **Single-file PRNG forensics · dataset integrity examiner · LLM synthetic-data hallucination auditor · lightweight audit-evidence layer**
 
-```bash
-python3 scanline.py          # help
-python3 scanline.py self-test
-python3 scanline.py scan your_data.csv
-```
-
 One file. No build step. No required external services for core scanning.  
 Optional: NumPy (exact PCG64 / RandomState), `requests` (LLM audit).
 
@@ -69,13 +63,10 @@ If these constraints are acceptable for your use case, the single-file bootstrap
 ## Quick start
 
 ```bash
-# drop scanline.py somewhere and run
-python3 scanline.py --version
-python3 scanline.py self-test          # must pass
-
-# optional: materialize a full app folder from embedded payloads
-python3 scanline.py self-install scanline-app [--force] [--git]
-cd scanline-app
+# drop scanline.py in a /folder/
+cd /folder/
+python3 scanline.py
+```
 
 # scan
 python3 scanline.py scan samples/demo40.csv --min-len 20
