@@ -78,7 +78,7 @@ Free Apps I've made lately:
 
   <div align="left">
 
-[![ARXIV](https://img.shields.io/badge/ARXIV-HUB--News%20-000000?style=for-the-badge&labelColor=111111&color=f2f2f2)]((https://agentowl.netlify.app/arxivhub))
+[![ARXIV](https://img.shields.io/badge/ARXIV-HUB--s%20-000000?style=for-the-badge&labelColor=111111&color=f2f2f2)]((https://agentowl.netlify.app/arxivhub))
 
 
 </div>  
