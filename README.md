@@ -74,6 +74,13 @@ Free Apps I've made lately:
 [![FEED](https://img.shields.io/badge/FEED-API--News%20-000000?style=for-the-badge&labelColor=111111&color=f2f2f2)](https://agentowl.netlify.app/feed)
 
 
+</div> 
+
+  <div align="left">
+
+[![ARXIV](https://img.shields.io/badge/ARXIV-HUB--News%20-000000?style=for-the-badge&labelColor=111111&color=f2f2f2)]((https://agentowl.netlify.app/arxivhub))
+
+
 </div>  
 
  <div align="left">
@@ -87,3 +94,9 @@ Under Development:
 
 
 </div>  
+
+
+https://agentowl.netlify.app/arxivhub
+
+
+
